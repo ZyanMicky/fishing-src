@@ -166,16 +166,30 @@ function drawSceneOverlays(ctx, game, buttons) {
       : cast.phase === 'idle' ? 'HOLD SPACE' : `CAST: ${depthBandName(cast.bobber ? cast.bobber.depthBand : 0)}`, x, y + h + 20);
   }
 
-  // Fight meters: the heart of the checklist frame.
+  // Fight meters: the heart of the checklist frame. The FISH ON banner is a
+  // big bordered shout, with the live combo streak riding beside it.
   if (cast.phase === 'fight' && cast.fish) {
-    pill(ctx, 330, 108, `FISH ON!  ${cast.fish.name} · ${cast.fish.rarity.toUpperCase()}`, CORAL, '#fff', 16);
+    const banner = `FISH ON!  ${cast.fish.name} · ${cast.fish.rarity.toUpperCase()}`;
+    ctx.font = '900 20.5px system-ui, sans-serif';
+    const bw = ctx.measureText(banner).width + 40;
+    ctx.fillStyle = 'rgba(8,52,64,0.4)';
+    rr(ctx, 306, 106, bw, 42, 21); ctx.fill();
+    ctx.fillStyle = CORAL;
+    rr(ctx, 302, 101, bw, 42, 21); ctx.fill();
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 3.4; ctx.stroke();
+    ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center';
+    ctx.fillText(banner, 302 + bw / 2, 129);
+    ctx.textAlign = 'left';
+    if (game.streak >= 2) {
+      pill(ctx, 302 + bw + 9, 106, `COMBO x${game.streak}`, '#ffb703', '#6b4500', 15.5);
+    }
     const tensionColor = cast.tension > 0.78 ? '#ff3b30' : cast.tension > 0.55 ? '#ff9500' : '#ffd166';
-    bar(ctx, 330, 152, 300, 17, cast.tension, tensionColor,
+    bar(ctx, 330, 162, 300, 17, cast.tension, tensionColor,
       cast.tension > 0.78 ? 'LINE TENSION — EASE OFF!' : 'LINE TENSION');
-    bar(ctx, 330, 196, 300, 15, cast.stamina, '#3fbf7f',
+    bar(ctx, 330, 206, 300, 15, cast.stamina, '#3fbf7f',
       cast.stamina <= 0.02 ? 'FISH STAMINA — IT IS TIRED!' : 'FISH STAMINA');
-    pill(ctx, 648, 150, cast.holding ? 'REELING…' : 'HOLD TO REEL', 'rgba(8,52,64,0.85)', '#fff', 13);
-    if (cast.surging > 0) pill(ctx, 648, 190, 'SURGE!', '#8b3fd9', '#fff', 14);
+    pill(ctx, 648, 160, cast.holding ? 'REELING…' : 'HOLD TO REEL', 'rgba(8,52,64,0.85)', '#fff', 13);
+    if (cast.surging > 0) pill(ctx, 648, 200, 'SURGE!', '#8b3fd9', '#fff', 14);
   }
 
   if (cast.phase === 'waiting') {
@@ -260,6 +274,11 @@ function drawCatchCard(ctx, game) {
   ctx.font = '800 17px system-ui, sans-serif';
   ctx.fillStyle = TEAL;
   ctx.fillText(`${entry.kg.toFixed(2)} kg   ·   worth ${entry.value} coins   ·   log #${game.caughtToday} today`, x + w / 2, y + 234);
+  if (entry.comboBonus > 0) {
+    const comboText = `COMBO x${entry.streak}  +${entry.comboBonus} bonus coins`;
+    ctx.font = '800 13px system-ui, sans-serif';
+    pill(ctx, x + w / 2 - (ctx.measureText(comboText).width + 24) / 2, y + h + 2, comboText, '#ffb703', '#6b4500', 13);
+  }
   ctx.font = 'italic 600 13.5px system-ui, sans-serif';
   ctx.fillStyle = '#5b7a8c';
   ctx.fillText(species.blurb, x + w / 2, y + 256);
@@ -323,12 +342,13 @@ function drawHelpCard(ctx, game, buttons) {
     ['FIGHT', 'Hold to reel. Tension rises; full bar snaps the line.'],
     ['SURGE', 'When the fish lunges, let go until it calms down.'],
     ['LOG', 'Every catch is counted in the CATCH LOG panel.'],
+    ['COMBO', 'Land fish in a row: from x3, +5 coins per extra link (max +25).'],
     ['SHOP', 'Sell fish, upgrade Rod / Reel / Lure / Bait, buy spots.'],
     ['DAY', '3 minutes a day. Finish the quest for bonus coins.'],
     ['KEYS', '1-4 spots · M mute · P pause · H help'],
   ];
   lines.forEach(([key, text], i) => {
-    const ly = y + 98 + i * 38;
+    const ly = y + 92 + i * 35;
     pill(ctx, x + 34, ly - 20, key, TEAL, '#fff', 12.5);
     ctx.fillStyle = INK;
     ctx.font = '600 16.5px system-ui, sans-serif';
@@ -377,6 +397,11 @@ function drawLogTab(ctx, game, buttons, px) {
   ctx.font = '600 12px system-ui, sans-serif';
   ctx.fillStyle = '#5b7a8c';
   ctx.fillText(`+${game.quest.reward}c`, px + 370, 156);
+  if (game.streak >= 2) {
+    ctx.fillStyle = '#b3540a';
+    ctx.font = '900 14px system-ui, sans-serif';
+    ctx.fillText(`COMBO x${game.streak}${game.comboBonusToday ? ` (+${game.comboBonusToday}c)` : ''}`, px + 370, 180);
+  }
 
   ctx.fillStyle = INK;
   ctx.font = '900 16px system-ui, sans-serif';
@@ -522,7 +547,7 @@ function drawShopTab(ctx, game, buttons, px) {
     ctx.font = '600 11.5px system-ui, sans-serif';
     ctx.fillStyle = '#5b7a8c';
     ctx.fillText(spot.tagline, px + 28, y + 36);
-    if (active) pill(ctx, px + 292, y + 9, 'FISHING HERE', TEAL, '#fff', 11.5);
+    if (active) pill(ctx, px + 256, y + 9, 'FISHING HERE', TEAL, '#fff', 11.5);
     else if (unlocked) panelButton(ctx, buttons, px + 292, y + 7, 82, 30, 'TRAVEL', '#e8f6f4', TEAL, 'spot', i, 13);
     else {
       const afford = game.coins >= spot.unlockCost;

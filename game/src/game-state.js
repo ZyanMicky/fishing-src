@@ -22,6 +22,9 @@ export function createGame(seed) {
     log: [],                            // today's catches, newest first
     collection: {},                     // speciesId -> {count, bestKg}
     caughtToday: 0,
+    streak: 0,                          // consecutive landed fish (combo)
+    bestStreak: 0,
+    comboBonusToday: 0,
     valueToday: 0,                      // coins the day was worth (unsold + sold)
     soldToday: 0,
     bestTodayKg: 0,
@@ -102,7 +105,13 @@ export function recordCatch(game, fish, audio) {
     count: prev.count + 1,
     bestKg: Math.max(prev.bestKg, fish.kg),
   };
-  const entry = { ...fish, sold: false, isNew, day: game.day };
+  // Combo streak: every landed fish in a row counts; from x3 the lagoon pays
+  // a small bonus (+5 per extra link, capped at +25). An escape breaks it.
+  game.streak += 1;
+  game.bestStreak = Math.max(game.bestStreak, game.streak);
+  const comboBonus = game.streak >= 3 ? Math.min(25, (game.streak - 2) * 5) : 0;
+  if (comboBonus > 0) { game.coins += comboBonus; game.comboBonusToday += comboBonus; }
+  const entry = { ...fish, sold: false, isNew, day: game.day, streak: game.streak, comboBonus };
   game.log.unshift(entry);
   game.caughtToday += 1;
   game.valueToday += fish.value;
@@ -183,6 +192,9 @@ export function nextDay(game) {
   game.dayOver = false;
   game.log = [];
   game.caughtToday = 0;
+  game.streak = 0;
+  game.bestStreak = 0;
+  game.comboBonusToday = 0;
   game.valueToday = 0;
   game.soldToday = 0;
   game.bestTodayKg = 0;
@@ -214,7 +226,7 @@ export function applyShotPreset(game, shot) {
   game.tackle = { rod: 2, reel: 2, lure: 1, bait: 1 };
   game.unlockedSpots = [true, true, true, false];
   game.spotIndex = 1;
-  game.ambient = ambientCast(createSeededRandom(777), 1, 11);
+  game.ambient = ambientCast(createSeededRandom(777), 1, 16);
   // Five logged catches so the log, totals and collection already tell a story.
   seedLog(game, [
     ['sunscale', 2.84], ['glass-koi', 1.92], ['emberfin', 0.86],
@@ -231,9 +243,9 @@ export function applyShotPreset(game, shot) {
     cast.phase = 'fight';
     cast.fish = { speciesId: species.id, name: species.name, rarity: species.rarity, kg: 5.62, value: 506, fight: 1.3, sizeRoll: 0.72 };
     cast.distance = 0.52; cast.tension = 0.68; cast.stamina = 0.44;
-    cast.surging = 0.8; cast.leap = 0.62; cast.holding = true;
-    cast.bobber = { x: 652, y: 318, landed: true, depthBand: 0 };
-    cast.fishPos = { x: 652, y: 258 };
+    cast.surging = 0.8; cast.leap = 0.92; cast.holding = true;
+    cast.bobber = { x: 658, y: 318, landed: true, depthBand: 0 };
+    cast.fishPos = { x: 658, y: 274 };
     say(game, 'FISH ON! Ease off when tension spikes — a full bar snaps the line!', 999);
   } else if (shot === 'cast') {
     cast.phase = 'waiting';
@@ -259,7 +271,7 @@ export function applyShotPreset(game, shot) {
   } else if (shot === 'shop') {
     game.panelTab = 'shop';
     game.spotIndex = 2;
-    game.ambient = ambientCast(createSeededRandom(4242), 2, 11);
+    game.ambient = ambientCast(createSeededRandom(4242), 2, 16);
     cast.phase = 'idle';
     cast.aim = 0.58; cast.power = 0.46;
     say(game, 'Reef Drop unlocked! Upgrade tackle, then chase the Coral Grouper.', 999);

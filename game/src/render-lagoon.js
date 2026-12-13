@@ -114,9 +114,9 @@ export function drawFish(ctx, species, x, y, len, dir = 1, opts = {}) {
   const eyeX = species.shape === 'ray' ? L * 0.34 : L * 0.36;
   const eyeY = species.shape === 'eel' ? -H * 0.18 : -H * 0.16;
   ctx.fillStyle = '#ffffff';
-  ctx.beginPath(); ctx.arc(eyeX, eyeY, Math.max(2.6, L * 0.055), 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(eyeX, eyeY, Math.min(9.5, Math.max(2.6, L * 0.055)), 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = '#1c2b33';
-  ctx.beginPath(); ctx.arc(eyeX + L * 0.018, eyeY, Math.max(1.5, L * 0.032), 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(eyeX + L * 0.018, eyeY, Math.min(5.2, Math.max(1.5, L * 0.032)), 0, Math.PI * 2); ctx.fill();
   if (opts.gape) {
     ctx.fillStyle = '#7e2712';
     ctx.beginPath(); ctx.ellipse(L * 0.47, H * 0.1, L * 0.045, H * 0.17, 0, 0, Math.PI * 2); ctx.fill();
@@ -227,24 +227,32 @@ function drawWater(ctx, game, spot) {
   ctx.beginPath();
   ctx.moveTo(0, top); ctx.lineTo(322, top); ctx.lineTo(430, bottom - 40); ctx.lineTo(60, bottom - 40);
   ctx.closePath(); ctx.fill();
-  ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 1.6;
-  for (let i = 0; i < 14; i++) {
-    const bx = 90 + (i * 67) % 720;
-    const by = bottom - 70 - ((i * 89 + game.time * 26) % 330);
-    ctx.beginPath(); ctx.arc(bx, by, 2.6 + (i % 3), 0, Math.PI * 2); ctx.stroke();
+  // Bubble columns rising off the coral, the chest and the pier posts,
+  // each bubble with a little highlight so the water feels aerated.
+  for (let i = 0; i < 42; i++) {
+    const bx = 70 + (i * 61) % 790 + Math.sin(game.time * 2 + i * 1.7) * 4;
+    const by = bottom - 60 - ((i * 83 + game.time * (22 + (i % 4) * 7)) % 360);
+    const br = 2 + (i % 4) * 1.5;
+    ctx.strokeStyle = 'rgba(255,255,255,0.6)'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,0.8)';
+    ctx.beginPath(); ctx.arc(bx - br * 0.35, by - br * 0.35, Math.max(0.9, br * 0.3), 0, Math.PI * 2); ctx.fill();
   }
-  // Depth band guides (faint dashed) — where each cast power fishes.
-  ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+  // Plankton sparkles drifting in the light.
+  ctx.fillStyle = 'rgba(255,255,220,0.55)';
+  for (let i = 0; i < 36; i++) {
+    const px = 330 + ((i * 137 + Math.sin(game.time * 0.6 + i) * 14) % 530);
+    const py = top + 40 + ((i * 71) % 380);
+    ctx.beginPath(); ctx.arc(px, py, 1.7, 0, Math.PI * 2); ctx.fill();
+  }
+  // Depth band guides (faint dashed) — where each cast power fishes. The
+  // labels themselves are drawn later, on top of the ambient fish, as pills.
+  ctx.strokeStyle = 'rgba(255,255,255,0.3)';
   ctx.lineWidth = 1.6; ctx.setLineDash([7, 8]);
   for (const dy of [top + 118, top + 218]) {
-    ctx.beginPath(); ctx.moveTo(322, dy); ctx.lineTo(872, dy); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(322, dy); ctx.lineTo(748, dy); ctx.stroke();
   }
   ctx.setLineDash([]);
-  ctx.fillStyle = 'rgba(255,255,255,0.75)';
-  ctx.font = '800 11px system-ui, sans-serif'; ctx.textAlign = 'right';
-  ctx.fillText('SURFACE', 868, top + 34);
-  ctx.fillText('MID-WATER', 868, top + 140);
-  ctx.fillText('DEEP', 868, top + 248);
 
   // Sandy floor with a trench dip on the last spot.
   ctx.fillStyle = spot.sand;
@@ -283,7 +291,7 @@ function drawCoralBed(ctx, game) {
   const bottom = SCENE.height;
   const sway = Math.sin(game.time * 1.6) * 4;
   // Kelp strands.
-  for (const kx of [352, 452, 700, 812]) {
+  for (const kx of [338, 392, 452, 556, 640, 700, 768, 830]) {
     ctx.strokeStyle = '#2e9e6b'; ctx.lineWidth = 7; ctx.lineCap = 'round';
     ctx.beginPath();
     ctx.moveTo(kx, bottom - 46);
@@ -296,7 +304,7 @@ function drawCoralBed(ctx, game) {
     }
   }
   // Branch coral + anemone puffs + a starfish.
-  for (const [cx, color] of [[408, '#ff8fa3'], [596, '#ffb26b'], [758, '#ff7d9c']]) {
+  for (const [cx, color] of [[368, '#ff8fa3'], [408, '#ffb26b'], [486, '#ff7d9c'], [596, '#ffb26b'], [676, '#c39bff'], [758, '#ff7d9c'], [838, '#ff8fa3']]) {
     ctx.strokeStyle = color; ctx.lineWidth = 8; ctx.lineCap = 'round';
     for (const [dx, dy] of [[0, -52], [-24, -38], [24, -40], [-12, -66], [14, -68]]) {
       ctx.beginPath();
@@ -310,7 +318,7 @@ function drawCoralBed(ctx, game) {
     }
   }
   ctx.fillStyle = '#b388eb';
-  for (const [ax, ay] of [[500, bottom - 52], [662, bottom - 48]]) {
+  for (const [ax, ay] of [[430, bottom - 50], [500, bottom - 52], [662, bottom - 48], [800, bottom - 52]]) {
     for (let i = 0; i < 9; i++) {
       const a = (i / 9) * Math.PI - Math.PI;
       ctx.beginPath();
@@ -336,6 +344,303 @@ function drawCoralBed(ctx, game) {
     ctx.beginPath(); ctx.ellipse(rx - 8, bottom - 56, rw / 3.4, 12, -0.2, Math.PI, 0); ctx.fill();
     ctx.fillStyle = '#7d8b96';
   }
+  // Tube sponges + sea fans filling the gaps between coral heads.
+  for (const [sx, sh, color] of [[448, 58, '#ffb703'], [524, 44, '#ff8fa3'], [724, 52, '#ffd166'], [862, 40, '#c39bff']]) {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(sx - 11, bottom - 44);
+    ctx.quadraticCurveTo(sx - 13, bottom - 44 - sh, sx - 8, bottom - 48 - sh);
+    ctx.lineTo(sx + 8, bottom - 48 - sh);
+    ctx.quadraticCurveTo(sx + 13, bottom - 44 - sh, sx + 11, bottom - 44);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = 'rgba(0,0,0,0.28)';
+    ctx.beginPath(); ctx.ellipse(sx, bottom - 48 - sh, 8, 3.4, 0, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.strokeStyle = 'rgba(255,125,156,0.75)'; ctx.lineWidth = 2.2;
+  for (const fx of [402, 618]) {
+    for (let i = 0; i < 6; i++) {
+      const a = -Math.PI / 2 + (i - 2.5) * 0.34 + Math.sin(game.time * 1.4 + fx) * 0.05;
+      ctx.beginPath();
+      ctx.moveTo(fx, bottom - 44);
+      ctx.lineTo(fx + Math.cos(a) * 56, bottom - 44 + Math.sin(a) * 56);
+      ctx.stroke();
+    }
+    ctx.beginPath(); ctx.arc(fx, bottom - 44, 56, Math.PI * 1.14, Math.PI * 1.86); ctx.stroke();
+  }
+  drawTreasureChest(ctx, game, 592, bottom - 46);
+  drawCrab(ctx, game, 792, bottom - 38);
+  // Caustic light dapples dancing on the sand.
+  ctx.strokeStyle = 'rgba(255,255,230,0.5)'; ctx.lineWidth = 2.4;
+  for (let i = 0; i < 12; i++) {
+    const cx = 340 + i * 46 + Math.sin(game.time * 1.8 + i * 2.1) * 9;
+    ctx.beginPath(); ctx.ellipse(cx, bottom - 26 - (i % 3) * 9, 17, 4.6, 0, 0, Math.PI * 2); ctx.stroke();
+  }
+}
+
+// A sunken treasure chest, lid ajar, coins and gems spilling onto the sand.
+function drawTreasureChest(ctx, game, x, floorY) {
+  const glow = ctx.createRadialGradient(x, floorY - 26, 6, x, floorY - 26, 86);
+  glow.addColorStop(0, 'rgba(255,214,90,0.55)');
+  glow.addColorStop(1, 'rgba(255,214,90,0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(x - 90, floorY - 116, 180, 130);
+  // Spilled coins + gems in front.
+  for (let i = 0; i < 14; i++) {
+    const cx = x - 52 + (i * 37) % 108, cy = floorY + 6 - (i % 3) * 5;
+    ctx.fillStyle = i % 4 === 3 ? '#7fe3dc' : '#ffc93c';
+    ctx.beginPath(); ctx.ellipse(cx, cy, 7, 4.4, 0.3, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = i % 4 === 3 ? '#159a9e' : '#d98a00'; ctx.lineWidth = 1.4; ctx.stroke();
+  }
+  // Chest body with iron bands.
+  ctx.fillStyle = '#8a5a33';
+  ctx.fillRect(x - 46, floorY - 34, 92, 38);
+  ctx.fillStyle = '#a8763e';
+  ctx.fillRect(x - 46, floorY - 34, 92, 9);
+  ctx.fillStyle = '#5b3a1e';
+  for (const bx of [-38, -4, 30]) ctx.fillRect(x + bx, floorY - 34, 8, 38);
+  // Coin mound heaped inside.
+  ctx.fillStyle = '#ffd93c';
+  ctx.beginPath(); ctx.ellipse(x, floorY - 36, 42, 13, 0, Math.PI, 0); ctx.fill();
+  ctx.fillStyle = '#ffc93c';
+  for (let i = 0; i < 8; i++) {
+    ctx.beginPath(); ctx.arc(x - 32 + i * 9, floorY - 40 - (i % 3) * 5, 5.4, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.fillStyle = '#ff7d9c';
+  ctx.beginPath(); ctx.arc(x + 14, floorY - 47, 5, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#7fe3dc';
+  ctx.beginPath(); ctx.arc(x - 16, floorY - 49, 4.6, 0, Math.PI * 2); ctx.fill();
+  // Lid thrown open behind, gold lock plate on the front.
+  ctx.save();
+  ctx.translate(x - 46, floorY - 34);
+  ctx.rotate(-0.92);
+  ctx.fillStyle = '#8a5a33';
+  ctx.beginPath(); ctx.arc(46, 0, 46, Math.PI, 0); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#5b3a1e';
+  for (const bx of [8, 42, 76]) ctx.fillRect(bx, -40, 8, 40);
+  ctx.restore();
+  ctx.fillStyle = '#ffd93c';
+  ctx.fillRect(x - 9, floorY - 30, 18, 20);
+  ctx.fillStyle = '#8a5a00';
+  ctx.beginPath(); ctx.arc(x, floorY - 22, 4, 0, Math.PI * 2); ctx.fill();
+  ctx.fillRect(x - 1.8, floorY - 22, 3.6, 8);
+  // Sparkles off the gold.
+  for (let i = 0; i < 4; i++) {
+    const sx = x - 36 + i * 24, sy = floorY - 58 - (i % 2) * 14;
+    drawSparkle(ctx, sx, sy, 5.5 + Math.sin(game.time * 5 + i * 1.8) * 2, '#ffe98a');
+  }
+}
+
+// A cheerful crab sidling over the sand, claws up.
+function drawCrab(ctx, game, x, y) {
+  const sidle = Math.sin(game.time * 0.9) * 16;
+  const wave = Math.sin(game.time * 6) * 0.25;
+  ctx.save();
+  ctx.translate(x + sidle, y);
+  ctx.strokeStyle = '#d94f30'; ctx.lineWidth = 4.4; ctx.lineCap = 'round';
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 3; i++) {
+      ctx.beginPath();
+      ctx.moveTo(side * 16, 2 + i * 3);
+      ctx.quadraticCurveTo(side * 30, -4 + i * 6, side * 36, 8 + i * 3);
+      ctx.stroke();
+    }
+    // Claw arm + pincer.
+    ctx.beginPath();
+    ctx.moveTo(side * 14, -8);
+    ctx.quadraticCurveTo(side * 30, -22, side * 34, -32 + wave * 8 * side);
+    ctx.stroke();
+    ctx.fillStyle = '#e4572e';
+    ctx.beginPath(); ctx.arc(side * 36, -36 + wave * 8 * side, 11, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fdf6e3';
+    ctx.beginPath();
+    ctx.moveTo(side * 36, -36 + wave * 8 * side);
+    ctx.lineTo(side * 48, -44 + wave * 8 * side);
+    ctx.lineTo(side * 46, -30 + wave * 8 * side);
+    ctx.closePath(); ctx.fill();
+  }
+  ctx.fillStyle = '#e4572e';
+  ctx.beginPath(); ctx.ellipse(0, 0, 25, 16, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#ff8a5c';
+  ctx.beginPath(); ctx.ellipse(0, -5, 19, 10, 0, 0, Math.PI * 2); ctx.fill();
+  // Eye stalks.
+  ctx.strokeStyle = '#d94f30'; ctx.lineWidth = 3.6;
+  for (const ex of [-8, 8]) {
+    ctx.beginPath(); ctx.moveTo(ex, -13); ctx.lineTo(ex, -24); ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.arc(ex, -27, 6, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#1c2b33';
+    ctx.beginPath(); ctx.arc(ex + 1.6, -27, 3, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.strokeStyle = '#8c2f16'; ctx.lineWidth = 2.6;
+  ctx.beginPath(); ctx.arc(0, 2, 8, 0.25 * Math.PI, 0.75 * Math.PI); ctx.stroke();
+  ctx.restore();
+}
+
+// ---- underwater neighbours: turtle, ray, jellies, a bait school -------------
+function drawTurtle(ctx, game) {
+  const t = game.time;
+  const x = 478 + Math.sin(t * 0.11 + 2.2) * 92;
+  const y = 622 + Math.sin(t * 0.7) * 10;
+  const dir = Math.cos(t * 0.11 + 2.2) >= 0 ? 1 : -1;
+  const flap = Math.sin(t * 2.6) * 0.5;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(dir, 1);
+  ctx.rotate(Math.sin(t * 0.7 + 1) * 0.06);
+  // Flippers.
+  ctx.fillStyle = '#3f9e6e';
+  for (const [fx, fy, a] of [[46, 16, 0.7 + flap], [-44, 18, -0.7 - flap], [40, -14, -0.5 - flap * 0.7]]) {
+    ctx.save(); ctx.translate(fx, fy); ctx.rotate(a);
+    ctx.beginPath(); ctx.ellipse(18, 0, 26, 10, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+  // Shell with scute pattern.
+  const shell = ctx.createLinearGradient(0, -42, 0, 30);
+  shell.addColorStop(0, '#4fae62'); shell.addColorStop(1, '#2e7d46');
+  ctx.fillStyle = shell;
+  ctx.beginPath(); ctx.ellipse(0, 0, 72, 42, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#f2e3b3';
+  ctx.beginPath(); ctx.ellipse(0, 24, 60, 17, 0, 0, Math.PI); ctx.fill();
+  ctx.strokeStyle = 'rgba(20,70,40,0.55)'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.ellipse(0, -4, 52, 30, 0, 0, Math.PI * 2); ctx.stroke();
+  for (const sx of [-34, 0, 34]) {
+    ctx.beginPath(); ctx.ellipse(sx, -8, 16, 19, 0, 0, Math.PI * 2); ctx.stroke();
+  }
+  ctx.fillStyle = 'rgba(255,240,180,0.5)';
+  ctx.beginPath(); ctx.ellipse(-18, -22, 26, 10, -0.4, 0, Math.PI * 2); ctx.fill();
+  // Head + smile.
+  ctx.fillStyle = '#57b877';
+  ctx.beginPath(); ctx.arc(82, -8, 19, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath(); ctx.arc(88, -14, 6.4, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#1c2b33';
+  ctx.beginPath(); ctx.arc(90, -14, 3.4, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#1f5c33'; ctx.lineWidth = 2.8; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.arc(90, -2, 8, 0.15 * Math.PI, 0.7 * Math.PI); ctx.stroke();
+  ctx.fillStyle = 'rgba(255,150,140,0.55)';
+  ctx.beginPath(); ctx.ellipse(84, -3, 6, 3.6, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+
+function drawGlidingRay(ctx, game) {
+  const t = game.time;
+  const x = 706 + Math.sin(t * 0.09 + 3.2) * 54;
+  const y = 548 + Math.sin(t * 0.55 + 2) * 13;
+  const dir = Math.cos(t * 0.09 + 3.2) >= 0 ? 1 : -1;
+  const wing = Math.sin(t * 2.2) * 16;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(dir, 1);
+  ctx.globalAlpha = 0.96;
+  // Long whip tail.
+  ctx.strokeStyle = '#6d597a'; ctx.lineWidth = 5; ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(-72, 4);
+  ctx.quadraticCurveTo(-118, 20 + wing, -152, 2 + wing * 1.6);
+  ctx.stroke();
+  // Wings as one sweeping diamond.
+  const body = ctx.createLinearGradient(0, -34, 0, 34);
+  body.addColorStop(0, '#8a739c'); body.addColorStop(1, '#5d4a6e');
+  ctx.fillStyle = body;
+  ctx.beginPath();
+  ctx.moveTo(84, 0);
+  ctx.quadraticCurveTo(28, -34 - wing, -44, -20 - wing * 0.6);
+  ctx.quadraticCurveTo(-84, -8, -76, 4);
+  ctx.quadraticCurveTo(-30, 26 + wing * 0.5, 30, 22 + wing * 0.4);
+  ctx.quadraticCurveTo(64, 14, 84, 0);
+  ctx.fill();
+  ctx.fillStyle = '#e8dff2';
+  ctx.beginPath(); ctx.ellipse(26, 8, 40, 12, -0.08, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.75)';
+  for (const [sx, sy, sr] of [[-30, -12, 6], [4, -18, 7.5], [38, -10, 5.4], [-8, -2, 4.6], [56, -2, 4]]) {
+    ctx.beginPath(); ctx.arc(sx, sy - wing * 0.3, sr, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath(); ctx.arc(62, -8, 7, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#1c2b33';
+  ctx.beginPath(); ctx.arc(64.5, -8, 3.8, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+
+function drawJellyfish(ctx, game, x, y, s, color, phase) {
+  const pulse = 1 + Math.sin(game.time * 2.4 + phase) * 0.13;
+  const bobY = y + Math.sin(game.time * 0.9 + phase) * 12;
+  ctx.save();
+  ctx.translate(x, bobY);
+  ctx.scale(s * pulse, s / pulse);
+  ctx.globalAlpha = 0.82;
+  ctx.fillStyle = color;
+  ctx.beginPath(); ctx.arc(0, 0, 30, Math.PI, 0); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.55)';
+  ctx.beginPath(); ctx.ellipse(-9, -15, 12, 7, -0.5, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = color; ctx.lineWidth = 4.4; ctx.lineCap = 'round';
+  for (let i = 0; i < 5; i++) {
+    const tx = -22 + i * 11;
+    ctx.beginPath();
+    ctx.moveTo(tx, 2);
+    ctx.bezierCurveTo(tx - 7, 22, tx + 7, 38, tx + Math.sin(game.time * 2.4 + phase + i) * 6, 56);
+    ctx.stroke();
+  }
+  ctx.fillStyle = '#5b3a5e';
+  ctx.beginPath(); ctx.arc(-8, -8, 3.2, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(9, -8, 3.2, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+
+function drawCritters(ctx, game) {
+  drawJellyfish(ctx, game, 414, 486, 0.92, '#ff9ec4', 0);
+  drawJellyfish(ctx, game, 826, 452, 0.62, '#c39bff', 2.4);
+  drawGlidingRay(ctx, game);
+  drawTurtle(ctx, game);
+  // A bait school sweeping through mid-water in one silver ribbon.
+  ctx.fillStyle = 'rgba(210,245,250,0.9)';
+  for (let i = 0; i < 16; i++) {
+    const sx = 512 + i * 15 + Math.sin(game.time * 1.3 + i * 0.55) * 7;
+    const sy = 508 + Math.sin(i * 0.72 + game.time * 2.1) * 17 + (i % 3) * 9;
+    ctx.save(); ctx.translate(sx, sy); ctx.rotate(Math.cos(i * 0.72 + game.time * 2.1) * 0.35);
+    ctx.beginPath(); ctx.ellipse(0, 0, 11, 4.2, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(-10, 0); ctx.lineTo(-17, -5); ctx.lineTo(-17, 5); ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
+  // Seahorse curled on the kelp, watching the show.
+  ctx.save();
+  ctx.translate(714, 618 + Math.sin(game.time * 1.6) * 6);
+  ctx.strokeStyle = '#ffb703'; ctx.lineWidth = 9; ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(0, -30);
+  ctx.bezierCurveTo(16, -12, 14, 12, 0, 26);
+  ctx.bezierCurveTo(-13, 38, 6, 48, 14, 38);
+  ctx.stroke();
+  ctx.fillStyle = '#ffb703';
+  ctx.beginPath(); ctx.ellipse(4, -34, 13, 10, 0.5, 0, Math.PI * 2); ctx.fill();
+  ctx.fillRect(12, -38, 15, 6);
+  ctx.fillStyle = '#f09a1d';
+  ctx.beginPath(); ctx.ellipse(-9, -6, 6, 13, 0.7 + Math.sin(game.time * 9) * 0.3, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#1c2b33';
+  ctx.beginPath(); ctx.arc(7, -37, 3, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+
+// Depth labels as dark pills, drawn AFTER the ambient fish so no swimmer can
+// ever cover them (v1's MID-WATER label vanished behind a kelp perch).
+function drawDepthLabels(ctx) {
+  const top = SCENE.waterY;
+  ctx.font = '900 12.5px system-ui, sans-serif';
+  for (const [label, dy] of [['SURFACE', top + 22], ['MID-WATER', top + 128], ['DEEP', top + 232]]) {
+    const w = ctx.measureText(label).width + 22;
+    const x = 872 - w;
+    ctx.fillStyle = 'rgba(6,58,72,0.82)';
+    ctx.beginPath();
+    ctx.moveTo(x + 11, dy); ctx.lineTo(x + w - 11, dy);
+    ctx.arc(x + w - 11, dy + 11, 11, -Math.PI / 2, Math.PI / 2);
+    ctx.lineTo(x + 11, dy + 22);
+    ctx.arc(x + 11, dy + 11, 11, Math.PI / 2, Math.PI * 1.5);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.lineWidth = 1.8; ctx.stroke();
+    ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center';
+    ctx.fillText(label, x + w / 2, dy + 15.5);
+  }
+  ctx.textAlign = 'left';
 }
 
 function drawAmbient(ctx, game) {
@@ -373,19 +678,37 @@ function drawLineAndBobber(ctx, game) {
   }
   if (!cast.bobber) return;
   const b = cast.bobber;
-  // Line: slack curve while waiting, taut straight while fighting.
+  // Line: slack curve while waiting, taut straight while fighting. In a fight
+  // it is drawn twice (dark under-stroke, bright core) with a tension shiver,
+  // ending in a visible hook at the fish's mouth.
   const fighting = cast.phase === 'fight';
-  ctx.strokeStyle = fighting && cast.tension > 0.78 ? '#ff5252' : 'rgba(255,255,255,0.95)';
-  ctx.lineWidth = fighting ? 2.6 : 1.9;
-  ctx.beginPath();
-  ctx.moveTo(tip.x, tip.y);
-  if (fighting || cast.phase === 'flying') {
-    const target = fighting && cast.fishPos ? cast.fishPos : b;
-    ctx.lineTo(target.x - 6, target.y - 4);
-  } else {
-    ctx.quadraticCurveTo((tip.x + b.x) / 2, Math.min(tip.y, b.y) + 46, b.x, b.y - 6);
+  const shiver = fighting ? Math.sin(game.time * 46) * cast.tension * 2.2 : 0;
+  const mouth = fighting && cast.fishPos && cast.fish
+    ? { x: cast.fishPos.x - hookedSize(cast.fish) * 0.46, y: cast.fishPos.y + hookedSize(cast.fish) * 0.04 }
+    : null;
+  const drawLine = (style, width, dy) => {
+    ctx.strokeStyle = style; ctx.lineWidth = width; ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(tip.x, tip.y + dy);
+    if (fighting && mouth) {
+      ctx.quadraticCurveTo((tip.x + mouth.x) / 2, (tip.y + mouth.y) / 2 + shiver + dy, mouth.x, mouth.y + dy);
+    } else if (cast.phase === 'flying') {
+      ctx.lineTo(b.x - 6, b.y - 4 + dy);
+    } else {
+      ctx.quadraticCurveTo((tip.x + b.x) / 2, Math.min(tip.y, b.y) + 46, b.x, b.y - 6 + dy);
+    }
+    ctx.stroke();
+  };
+  if (fighting) drawLine('rgba(20,50,60,0.6)', 6.5, 1.8);
+  drawLine(fighting && cast.tension > 0.78 ? '#ff5252' : 'rgba(255,255,255,0.98)', fighting ? 3.6 : 1.9, 0);
+  if (fighting && mouth) {
+    // Hook + lure flash at the mouth.
+    ctx.strokeStyle = '#37474f'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(mouth.x + 3, mouth.y + 7, 7, Math.PI * 0.9, Math.PI * 2.15); ctx.stroke();
+    ctx.fillStyle = '#ffd166';
+    ctx.beginPath(); ctx.arc(mouth.x - 2, mouth.y - 3, 5, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#b3540a'; ctx.lineWidth = 1.8; ctx.stroke();
   }
-  ctx.stroke();
   if (cast.phase === 'flying' || cast.phase === 'waiting' || cast.phase === 'bite') {
     // Red-white bobber with ripple rings once landed.
     if (b.landed) {
@@ -415,26 +738,87 @@ function drawLineAndBobber(ctx, game) {
   }
 }
 
+// Hooked-fish screen size: trophies and legendaries read BIG on the line —
+// the cover fight is a ~250px golden arowana, not a minnow.
+export function hookedSize(fish) {
+  return 92 + fish.sizeRoll * 104
+    + (fish.rarity === 'Legendary' ? 72 : fish.rarity === 'Epic' ? 34 : 0);
+}
+
+function drawSparkle(ctx, x, y, r, color) {
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(x, y - r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.quadraticCurveTo(x, y, x, y + r);
+  ctx.quadraticCurveTo(x, y, x - r, y);
+  ctx.quadraticCurveTo(x, y, x, y - r);
+  ctx.fill();
+}
+
 function drawHookedFish(ctx, game) {
   const cast = game.cast;
   if (!cast.fish || !cast.fishPos) return;
   if (cast.phase !== 'waiting' && cast.phase !== 'bite' && cast.phase !== 'fight') return;
   const species = speciesById(cast.fish.speciesId);
-  const size = 74 + cast.fish.sizeRoll * 96 + (cast.fish.rarity === 'Legendary' ? 26 : 0);
+  const size = hookedSize(cast.fish);
   const dir = cast.phase === 'fight' ? -1 : 1; // fighting fish faces the pier… tail out
-  const angle = cast.phase === 'fight' ? Math.sin(game.time * 4.2) * 0.22 - cast.leap * 0.5 : 0;
-  drawFish(ctx, species, cast.fishPos.x, cast.fishPos.y, size, dir,
-    { time: game.time, phase: 1.3, angle, gape: cast.phase !== 'waiting' });
-  if (cast.phase === 'fight' && cast.leap > 0.25) {
-    // Spray arc around the breaching fish.
-    ctx.fillStyle = 'rgba(255,255,255,0.85)';
-    for (let i = 0; i < 12; i++) {
-      const a = (i / 12) * Math.PI;
-      const px = cast.fishPos.x + Math.cos(a) * size * 0.42;
-      const py = SCENE.waterY - Math.sin(a) * 26 * cast.leap;
-      ctx.beginPath(); ctx.arc(px, py, 3.2, 0, Math.PI * 2); ctx.fill();
+  const angle = cast.phase === 'fight' ? Math.sin(game.time * 4.2) * 0.16 - cast.leap * 0.34 : 0;
+  const { x: fx, y: fy } = cast.fishPos;
+
+  if (cast.phase === 'fight' && cast.leap > 0.18) {
+    // Breach drama: foam crown + twin splash arcs where the fish left the
+    // water, droplets raining off its belly, gold sparkles for a legendary.
+    const leap = cast.leap;
+    ctx.fillStyle = 'rgba(255,255,255,0.92)';
+    for (let i = 0; i < 9; i++) {
+      const ex = fx - size * 0.42 + (i / 8) * size * 0.84;
+      const er = (15 - Math.abs(i - 4) * 2.1) * (0.7 + leap * 0.5);
+      ctx.beginPath(); ctx.ellipse(ex, SCENE.waterY + 3, er * 1.7, er * 0.62, 0, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.lineWidth = 3;
+    for (const rr2 of [size * 0.34, size * 0.5]) {
+      ctx.beginPath(); ctx.ellipse(fx, SCENE.waterY + 7, rr2, rr2 * 0.2, 0, 0, Math.PI * 2); ctx.stroke();
+    }
+    for (let i = 0; i < 30; i++) {
+      const a = (i / 29) * Math.PI;
+      const px = fx + Math.cos(a) * size * (0.3 + (i % 5) * 0.055);
+      const py = SCENE.waterY - Math.sin(a) * (34 + (i % 4) * 17) * leap;
+      ctx.fillStyle = i % 3 ? 'rgba(255,255,255,0.92)' : 'rgba(170,235,240,0.92)';
+      ctx.beginPath(); ctx.arc(px, py, 2.4 + (i % 4) * 1.1, 0, Math.PI * 2); ctx.fill();
+    }
+    // Water sheeting off the belly.
+    ctx.strokeStyle = 'rgba(190,240,245,0.85)'; ctx.lineWidth = 3.2; ctx.lineCap = 'round';
+    for (let i = 0; i < 6; i++) {
+      const dx = fx - size * 0.3 + i * size * 0.12;
+      ctx.beginPath();
+      ctx.moveTo(dx, fy + size * 0.17);
+      ctx.quadraticCurveTo(dx - 5, fy + size * 0.3, dx - 9, SCENE.waterY - 4);
+      ctx.stroke();
+    }
+    if (cast.fish.rarity === 'Legendary' || cast.fish.rarity === 'Epic') {
+      const halo = ctx.createRadialGradient(fx, fy, 8, fx, fy, size * 0.72);
+      halo.addColorStop(0, 'rgba(255,214,90,0.5)');
+      halo.addColorStop(1, 'rgba(255,214,90,0)');
+      ctx.fillStyle = halo;
+      ctx.fillRect(fx - size * 0.75, fy - size * 0.75, size * 1.5, size * 1.5);
+      for (let i = 0; i < 8; i++) {
+        const a = i * 0.83 + game.time * 1.7;
+        const sx = fx + Math.cos(a) * size * (0.42 + (i % 3) * 0.11);
+        const sy = fy + Math.sin(a) * size * 0.3;
+        drawSparkle(ctx, sx, sy, 7 + (i % 3) * 4 + Math.sin(game.time * 6 + i) * 2.4, '#ffd93c');
+      }
+    }
+    // Motion swoosh behind the tail.
+    ctx.strokeStyle = 'rgba(255,255,255,0.65)'; ctx.lineWidth = 4.5;
+    for (let i = 0; i < 3; i++) {
+      ctx.beginPath();
+      ctx.arc(fx + size * 0.34, fy, size * (0.3 + i * 0.11), -0.85, 0.75);
+      ctx.stroke();
     }
   }
+  drawFish(ctx, species, fx, fy, size, dir,
+    { time: game.time, phase: 1.3, angle, gape: cast.phase !== 'waiting' });
 }
 
 export function renderScene(ctx, game) {
@@ -442,6 +826,8 @@ export function renderScene(ctx, game) {
   drawSky(ctx, game, spot);
   drawWater(ctx, game, spot);
   drawAmbient(ctx, game);
+  drawCritters(ctx, game);
+  drawDepthLabels(ctx);
   drawPier(ctx, game);
   drawHookedFish(ctx, game);
   drawAngler(ctx, game);

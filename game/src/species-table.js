@@ -82,7 +82,7 @@ export function rollFish(rng, spotIndex, depthBand, lureLevel = 0, baitLevel = 0
 }
 
 // Ambient (non-hooked) swimmers for the x-ray water: spot locals at their depth.
-export function ambientCast(rng, spotIndex, count = 9) {
+export function ambientCast(rng, spotIndex, count = 13) {
   const pool = SPECIES.filter((s) => s.spots.includes(spotIndex));
   const swimmers = [];
   for (let i = 0; i < count; i++) {
@@ -92,7 +92,7 @@ export function ambientCast(rng, spotIndex, count = 9) {
       x: (i + 0.5) / count + rng.range(-0.035, 0.035),
       depth: species.depth,
       speed: rng.range(0.008, 0.03) * (rng.chance(0.5) ? 1 : -1),
-      scale: rng.range(0.5, 0.95) * (species.rarity === 'Legendary' ? 1.35 : 1),
+      scale: rng.range(0.68, 1.18) * (species.rarity === 'Legendary' ? 1.45 : 1),
       phase: rng.range(0, Math.PI * 2),
       lane: rng.range(-26, 26),
     });

@@ -117,6 +117,9 @@ function landFish(game, audio) {
     entry.rarity === 'Common' ? '#9fd8e8' : '#ffd166');
   spawnSplash(game, 360, SCENE.waterY, 18);
   addFloater(game, 430, 210, `+${entry.value} coins in the log`, '#0b7a55');
+  if (entry.comboBonus > 0) {
+    addFloater(game, 430, 242, `COMBO x${entry.streak}  +${entry.comboBonus} bonus`, '#b3540a');
+  }
   if (entry.isNew) addFloater(game, 430, 176, 'NEW SPECIES!', '#b3540a');
   say(game, `${entry.name} landed — ${entry.kg.toFixed(2)} kg, worth ${entry.value} coins. Caught today: ${game.caughtToday}.`, 4);
   if (audio) audio.catchJingle(entry.rarity);
@@ -124,6 +127,7 @@ function landFish(game, audio) {
 
 function loseFish(game, audio, reason) {
   const cast = game.cast;
+  game.streak = 0; // an escape breaks the combo
   cast.phase = 'escaped';
   cast.resultTimer = 2.4;
   cast.holding = false;

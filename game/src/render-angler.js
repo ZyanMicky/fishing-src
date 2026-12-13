@@ -89,7 +89,7 @@ export function drawPier(ctx, game) {
 export function rodTip(game) {
   const cast = game.cast;
   let bend = 0;
-  if (cast.phase === 'fight') bend = 26 + cast.tension * 74;
+  if (cast.phase === 'fight') bend = 34 + cast.tension * 92;
   else if (cast.phase === 'charging') bend = -18 - cast.power * 34;
   else if (cast.phase === 'flying') bend = 30;
   else if (cast.phase === 'waiting' || cast.phase === 'bite') bend = 14;
@@ -100,19 +100,21 @@ export function drawAngler(ctx, game) {
   const cast = game.cast;
   const t = game.time;
   const deckY = SCENE.pierDeckY - 14;
-  const lean = cast.phase === 'fight' ? -0.10 - cast.tension * 0.10
+  const fighting = cast.phase === 'fight';
+  const lean = fighting ? -0.16 - cast.tension * 0.15
     : cast.phase === 'charging' ? 0.08 + cast.power * 0.10 : Math.sin(t * 1.4) * 0.015;
-  const bob = Math.sin(t * 2.1) * 1.6;
+  const bob = fighting ? Math.sin(t * 9) * cast.tension * 2.2 : Math.sin(t * 2.1) * 1.6;
   const hipX = SCENE.anglerX, hipY = deckY - 74 + bob;
 
   ctx.save();
-  // Legs + boots (planted, braced when fighting).
+  // Legs + boots (planted wide and braced when fighting a big one).
+  const brace = fighting ? 16 + cast.tension * 12 : 0;
   ctx.strokeStyle = '#31556e'; ctx.lineWidth = 17; ctx.lineCap = 'round';
-  ctx.beginPath(); ctx.moveTo(hipX - 6, hipY); ctx.lineTo(hipX - 26, deckY - 6); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(hipX + 8, hipY); ctx.lineTo(hipX + 34, deckY - 6); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(hipX - 6, hipY); ctx.lineTo(hipX - 26 - brace, deckY - 6); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(hipX + 8, hipY); ctx.lineTo(hipX + 34 + brace * 0.5, deckY - 6); ctx.stroke();
   ctx.fillStyle = '#5b3a1e';
-  roundedRect(ctx, hipX - 46, deckY - 12, 34, 12, 5); ctx.fill();
-  roundedRect(ctx, hipX + 20, deckY - 12, 36, 12, 5); ctx.fill();
+  roundedRect(ctx, hipX - 46 - brace, deckY - 12, 34, 12, 5); ctx.fill();
+  roundedRect(ctx, hipX + 20 + brace * 0.5, deckY - 12, 36, 12, 5); ctx.fill();
 
   ctx.translate(hipX, hipY);
   ctx.rotate(lean);
@@ -180,10 +182,29 @@ export function drawAngler(ctx, game) {
   ctx.beginPath();
   if (mood === 'joy') ctx.arc(17, headY + 10, 11, 0.15 * Math.PI, 0.85 * Math.PI);
   else if (mood === 'shock') { ctx.fillStyle = '#8c4a2f'; ctx.ellipse(18, headY + 15, 6, 8, 0, 0, Math.PI * 2); ctx.fill(); }
-  else if (mood === 'strain') { ctx.moveTo(8, headY + 16); ctx.lineTo(28, headY + 13); }
+  else if (mood === 'strain') { /* gritted teeth drawn below */ }
   else if (mood === 'sad') ctx.arc(18, headY + 22, 9, 1.15 * Math.PI, 1.85 * Math.PI);
   else ctx.arc(16, headY + 9, 9, 0.2 * Math.PI, 0.75 * Math.PI);
   ctx.stroke();
+  if (mood === 'strain' || mood === 'focus') {
+    // Gritted teeth + sweat drops flying: this fish is winning, briefly.
+    ctx.fillStyle = '#ffffff';
+    roundedRect(ctx, 7, headY + 11, 22, 9, 3); ctx.fill();
+    ctx.strokeStyle = '#8c4a2f'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.beginPath();
+    for (const tx of [12.5, 18, 23.5]) { ctx.moveTo(tx, headY + 11); ctx.lineTo(tx, headY + 20); }
+    ctx.moveTo(7, headY + 15.5); ctx.lineTo(29, headY + 15.5);
+    ctx.stroke();
+    ctx.fillStyle = '#7fd4e8';
+    for (let i = 0; i < 3; i++) {
+      const sx = -24 - i * 11, sy = headY - 22 + i * 12 + Math.sin(t * 11 + i * 2) * 3;
+      ctx.beginPath();
+      ctx.moveTo(sx, sy - 8);
+      ctx.quadraticCurveTo(sx + 6, sy + 3, sx, sy + 7);
+      ctx.quadraticCurveTo(sx - 6, sy + 3, sx, sy - 8);
+      ctx.fill();
+    }
+  }
   // Rosy cheek + nose.
   ctx.fillStyle = 'rgba(255,120,110,0.4)';
   ctx.beginPath(); ctx.ellipse(30, headY + 9, 7, 4.5, 0, 0, Math.PI * 2); ctx.fill();
@@ -191,10 +212,12 @@ export function drawAngler(ctx, game) {
   ctx.beginPath(); ctx.moveTo(22, headY + 2); ctx.lineTo(26, headY + 8); ctx.stroke();
   ctx.restore();
 
-  // Arms + rod drawn unrotated so the tip matches rodTip() exactly.
+  // Arms + rod drawn unrotated so the tip matches rodTip() exactly. In a
+  // fight both hands haul back and up, elbows bent, shoulders into it.
   const tip = rodTip(game);
-  const gripX = hipX + 44, gripY = hipY - 52;
-  const hand2X = hipX + 74, hand2Y = hipY - 66;
+  const haul = fighting ? cast.tension * 20 : 0;
+  const gripX = hipX + 44 - haul, gripY = hipY - 52 - haul * 0.7;
+  const hand2X = hipX + 74 - haul * 1.15, hand2Y = hipY - 66 - haul * 0.9;
   ctx.strokeStyle = '#f2b183'; ctx.lineWidth = 14; ctx.lineCap = 'round';
   ctx.beginPath(); ctx.moveTo(hipX + 16, hipY - 66); ctx.lineTo(gripX, gripY); ctx.stroke();
   ctx.beginPath(); ctx.moveTo(hipX + 10, hipY - 58); ctx.lineTo(hand2X, hand2Y); ctx.stroke();
