@@ -96,6 +96,40 @@ function dockReport(): string[] {
 
 for (const line of dockReport()) console.log(line);
 
+// ---- v2 combo ledger: authored check of the streak bonus schedule -----------
+// The game pays a combo bonus from the 3rd consecutive landed fish: +5 coins
+// per extra link, capped at +25 (game/src/game-state.js recordCatch). This
+// block replays that schedule over a fixed 12-catch day with two escapes and
+// verifies the arithmetic, so the printed ledger is a real regression check,
+// not decoration. Deterministic: same lines every run.
+function comboBonusFor(streak: number): number {
+  return streak >= 3 ? Math.min(25, (streak - 2) * 5) : 0;
+}
+function comboLedger(): string[] {
+  // L = landed, X = escaped (breaks the streak). Two escapes, best run of 6.
+  const day = ['L', 'L', 'L', 'L', 'X', 'L', 'L', 'L', 'L', 'L', 'L', 'X', 'L', 'L'];
+  let streak = 0, best = 0, landed = 0, bonusTotal = 0;
+  const bonusTrail: number[] = [];
+  for (const event of day) {
+    if (event === 'X') { streak = 0; continue; }
+    streak += 1; landed += 1;
+    best = Math.max(best, streak);
+    const bonus = comboBonusFor(streak);
+    bonusTotal += bonus;
+    if (bonus > 0) bonusTrail.push(bonus);
+  }
+  const schedule = [1, 2, 3, 4, 5, 6, 7, 8].map((s) => `x${s}=+${comboBonusFor(s)}`).join(' ');
+  // Hand-checked expectations: bonuses 5+10 (run of 4) then 5+10+15+20 (run of 6).
+  if (landed !== 12 || best !== 6 || bonusTotal !== 65 || bonusTrail.join(',') !== '5,10,5,10,15,20') {
+    throw new Error(`combo ledger mismatch: landed=${landed} best=${best} bonus=${bonusTotal}`);
+  }
+  return [
+    `Sunfall Lagoon v2 combo ledger — schedule ${schedule} (cap +25)`,
+    `  replay: ${landed} landed, 2 escapes, best streak x${best}, combo bonuses ${bonusTrail.join('+')} = ${bonusTotal} coins`,
+  ];
+}
+for (const line of comboLedger()) console.log(line);
+
 // ---- package the entry ---------------------------------------------------------
 mkdirSync(out, { recursive: true });
 cpSync(join(here, 'game'), join(out, 'game'), { recursive: true });

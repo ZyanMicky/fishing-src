@@ -1,4 +1,4 @@
-# Sunfall Lagoon — Cast, Fight & Log: 12 Species, 4 Spots, Tackle Shop, Day Timer
+# Sunfall Lagoon — Cast, Fight & Log: 12 Species, 4 Spots, Combo Streak, Tackle Shop
 
 [![make.fun](https://make.fun/badge/best-fishing-game-20261213-1200.svg)](https://make.fun/bounty/best-fishing-game-20261213-1200)
 [![rank](https://make.fun/badge/best-fishing-game-20261213-1200/ZyanMicky/fishing-src/rank.svg)](https://make.fun/bounty/best-fishing-game-20261213-1200)
@@ -31,11 +31,19 @@ shop to upgrade your gear and buy passage to deeper spots.
   tracks counts and personal bests.
 - **4 spots** — Sunrise Pier and Coral Lagoon open at dawn; Reef Drop (260c)
   and Deep Trench (750c) are bought with catch money. Keys 1–4 travel.
+- **Combo streak** — land fish in a row and the streak counter climbs; from
+  x3 each extra link pays a bonus (+5 coins, capped at +25). One escape
+  breaks the combo. The live streak rides beside the FISH ON banner and in
+  the ledger, and `main.ts` replays the bonus schedule as a checked ledger.
 - **Catch log + tackle shop** — the ledger panel always shows the day's worth,
   the last five catches, Sell All, and Rod / Reel / Lure / Bait upgrades
   (5 levels each: longer casts, cooler tension, rarer and bigger fish).
 - **Day timer + quest** — 3 minutes per day, a rotating daily quest with a
   coin reward, and an end-of-day summary of exactly what the day was worth.
+- **Living lagoon** — the x-ray water is populated: a sea turtle and a
+  spotted ray cruise the deep, jellyfish pulse in mid-water, a bait school
+  sweeps past, a crab sidles over the sand by a sunken treasure chest, and
+  SURFACE / MID-WATER / DEEP pills mark where each cast power fishes.
 - **Synth audio** — cast whoosh, splash, bite chirp, reel clicks, tension
   creak, catch jingles and a soft lagoon pad, all WebAudio, no files. M mutes.
 - **Seeded** — `?seed=2026` replays the same lagoon; screenshot states via
