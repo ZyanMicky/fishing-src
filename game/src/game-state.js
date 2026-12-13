@@ -1,0 +1,270 @@
+// game-state.js — the whole lagoon ledger in one object: day clock, coins,
+// catch log, species collection, tackle levels, unlocked spots, daily quest.
+// Cast/fight physics lives in cast-and-fight.js and mutates `cast` here;
+// renderers only read. Shot presets (bottom) build the rich screenshot states.
+
+import { SPECIES, speciesById, ambientCast } from './species-table.js';
+import { SPOTS, TACKLE, QUESTS } from './spots.js';
+import { createSeededRandom } from './seeded-random.js';
+
+export const DAY_SECONDS = 180; // one lagoon day = 3 minutes of fishing
+
+export function createGame(seed) {
+  const rng = createSeededRandom(seed);
+  const game = {
+    seed, rng,
+    day: 1,
+    dayTimeLeft: DAY_SECONDS,
+    coins: 60,
+    spotIndex: 1,                       // open on Coral Lagoon: brightest water
+    unlockedSpots: [true, true, false, false],
+    tackle: { rod: 0, reel: 0, lure: 0, bait: 0 },
+    log: [],                            // today's catches, newest first
+    collection: {},                     // speciesId -> {count, bestKg}
+    caughtToday: 0,
+    valueToday: 0,                      // coins the day was worth (unsold + sold)
+    soldToday: 0,
+    bestTodayKg: 0,
+    newSpeciesToday: [],
+    quest: null,
+    questDone: false,
+    cast: freshCast(),
+    ambient: ambientCast(rng, 1),
+    message: 'Hold SPACE to charge your cast — release to throw!',
+    messageUntil: 0,
+    paused: false,
+    helpOpen: false,
+    dayOver: false,
+    panelTab: 'log',                    // right panel: 'log' | 'shop' | 'species'
+    time: 0,
+    particles: [],
+    floaters: [],                       // rising text (+42 coins, NEW SPECIES…)
+  };
+  game.quest = QUESTS[(game.day - 1) % QUESTS.length];
+  return game;
+}
+
+export function freshCast() {
+  return {
+    phase: 'idle',        // idle|charging|flying|waiting|bite|fight|caught|escaped
+    aim: 0.62,            // 0..1 across the water (mouse / arrow keys)
+    power: 0,             // 0..1 charge meter
+    powerDir: 1,
+    bobber: null,         // {x, y, vx, vy, landed, depthBand}
+    fish: null,           // hooked / approaching fish roll
+    fishPos: null,        // {x, y} in scene coords while fighting
+    approach: 0,          // 0..1 fish closing on the bobber
+    biteTimer: 0,
+    biteWindow: 0,
+    tension: 0,           // 0..1, full = line snaps
+    stamina: 1,           // fish stamina 0..1
+    distance: 1,          // 1 = far out, 0 = at the pier = landed
+    surging: 0,           // seconds of fish surge remaining
+    surgeCooldown: 2,
+    holding: false,
+    reelTickTimer: 0,
+    creakTimer: 0,
+    resultTimer: 0,
+    lastCatch: null,
+    leap: 0,              // 0..1 breaching arc while fighting near surface
+  };
+}
+
+export function say(game, text, seconds = 3.2) {
+  game.message = text;
+  game.messageUntil = game.time + seconds;
+}
+
+export function spotOf(game) { return SPOTS[game.spotIndex]; }
+export function collectionCount(game) { return Object.keys(game.collection).length; }
+export function unsoldValue(game) {
+  return game.log.filter((e) => !e.sold).reduce((sum, e) => sum + e.value, 0);
+}
+
+export function questProgress(game) {
+  const q = game.quest;
+  if (!q) return 0;
+  switch (q.metric) {
+    case 'rarePlus': return game.log.filter((e) => e.rarity !== 'Common').length;
+    case 'caught': return game.caughtToday;
+    case 'value': return game.valueToday;
+    case 'species': return new Set(game.log.map((e) => e.speciesId)).size;
+    case 'heavy': return game.bestTodayKg > 4 ? 1 : 0;
+    default: return 0;
+  }
+}
+
+// Record a landed fish: log entry, collection, quest check. Returns entry.
+export function recordCatch(game, fish, audio) {
+  const isNew = !game.collection[fish.speciesId];
+  const prev = game.collection[fish.speciesId] || { count: 0, bestKg: 0 };
+  game.collection[fish.speciesId] = {
+    count: prev.count + 1,
+    bestKg: Math.max(prev.bestKg, fish.kg),
+  };
+  const entry = { ...fish, sold: false, isNew, day: game.day };
+  game.log.unshift(entry);
+  game.caughtToday += 1;
+  game.valueToday += fish.value;
+  game.bestTodayKg = Math.max(game.bestTodayKg, fish.kg);
+  if (isNew) game.newSpeciesToday.push(fish.name);
+  if (!game.questDone && questProgress(game) >= game.quest.target) {
+    game.questDone = true;
+    game.coins += game.quest.reward;
+    say(game, `Quest complete: ${game.quest.text}  +${game.quest.reward} coins!`, 4.5);
+    if (audio) audio.questDone();
+  }
+  return entry;
+}
+
+export function sellAll(game, audio) {
+  const value = unsoldValue(game);
+  if (value <= 0) { say(game, 'Nothing to sell yet — the log is empty.'); if (audio) audio.denied(); return 0; }
+  game.log.forEach((e) => { e.sold = true; });
+  game.coins += value;
+  game.soldToday += value;
+  say(game, `Sold the day's catch for ${value} coins.`, 3.6);
+  if (audio) audio.coin();
+  return value;
+}
+
+export function buyTackle(game, tackleId, audio) {
+  const item = TACKLE.find((t) => t.id === tackleId);
+  const level = game.tackle[tackleId];
+  if (!item || level >= item.prices.length) { say(game, `${item ? item.name : 'Tackle'} is maxed out.`); return false; }
+  const price = item.prices[level];
+  if (game.coins < price) {
+    say(game, `Need ${price} coins for ${item.name} Lv${level + 1} — sell fish first!`);
+    if (audio) audio.denied();
+    return false;
+  }
+  game.coins -= price;
+  game.tackle[tackleId] += 1;
+  say(game, `${item.name} upgraded to Lv${level + 1}: ${item.blurb}.`, 3.6);
+  if (audio) audio.buy();
+  return true;
+}
+
+export function unlockOrTravel(game, spotIndex, audio) {
+  const spot = SPOTS[spotIndex];
+  if (!spot) return false;
+  if (game.unlockedSpots[spotIndex]) {
+    if (game.spotIndex !== spotIndex && game.cast.phase === 'idle') {
+      game.spotIndex = spotIndex;
+      game.ambient = ambientCast(game.rng, spotIndex);
+      say(game, `${spot.name} — ${spot.tagline}.`);
+      if (audio) audio.plip();
+    }
+    return true;
+  }
+  if (game.coins < spot.unlockCost) {
+    say(game, `${spot.name} needs a ${spot.unlockCost}-coin boat fee. You have ${game.coins}.`);
+    if (audio) audio.denied();
+    return false;
+  }
+  game.coins -= spot.unlockCost;
+  game.unlockedSpots[spotIndex] = true;
+  game.spotIndex = spotIndex;
+  game.ambient = ambientCast(game.rng, spotIndex);
+  say(game, `Unlocked ${spot.name}! ${spot.tagline}.`, 4.2);
+  if (audio) audio.buy();
+  return true;
+}
+
+export function endDay(game, audio) {
+  game.dayOver = true;
+  game.cast = freshCast();
+  if (audio) audio.dayEnd();
+}
+
+export function nextDay(game) {
+  game.day += 1;
+  game.dayTimeLeft = DAY_SECONDS;
+  game.dayOver = false;
+  game.log = [];
+  game.caughtToday = 0;
+  game.valueToday = 0;
+  game.soldToday = 0;
+  game.bestTodayKg = 0;
+  game.newSpeciesToday = [];
+  game.quest = QUESTS[(game.day - 1) % QUESTS.length];
+  game.questDone = false;
+  game.cast = freshCast();
+  game.ambient = ambientCast(game.rng, game.spotIndex);
+  say(game, `Day ${game.day} at ${spotOf(game).name}. Quest: ${game.quest.text} (+${game.quest.reward}).`, 4.5);
+}
+
+// ---- screenshot presets: rich, honest mid-game states, frozen for the camera --
+function seedLog(game, rows) {
+  for (const [speciesId, kg] of rows) {
+    const species = speciesById(speciesId);
+    const value = Math.max(2, Math.round(kg * species.coinsPerKg));
+    recordCatch(game, {
+      speciesId, name: species.name, rarity: species.rarity, kg, value,
+      fight: species.fight, sizeRoll: 0.6,
+    }, null);
+  }
+}
+
+export function applyShotPreset(game, shot) {
+  game.time = 42.5;
+  game.coins = 486;
+  game.day = 3;
+  game.dayTimeLeft = 96;
+  game.tackle = { rod: 2, reel: 2, lure: 1, bait: 1 };
+  game.unlockedSpots = [true, true, true, false];
+  game.spotIndex = 1;
+  game.ambient = ambientCast(createSeededRandom(777), 1, 11);
+  // Five logged catches so the log, totals and collection already tell a story.
+  seedLog(game, [
+    ['sunscale', 2.84], ['glass-koi', 1.92], ['emberfin', 0.86],
+    ['reef-darter', 1.47], ['kelp-perch', 1.63],
+  ]);
+  game.log[4].sold = true; game.log[3].sold = true;
+  game.soldToday = game.log.filter((e) => e.sold).reduce((s, e) => s + e.value, 0);
+  game.quest = QUESTS[0]; game.questDone = true; // seeded log already landed 3 Rare+
+
+  const cast = game.cast;
+  if (shot === 'cover') {
+    // Mid-fight: a Dawn Arowana breaching on the line, tension high.
+    const species = speciesById('dawn-arowana');
+    cast.phase = 'fight';
+    cast.fish = { speciesId: species.id, name: species.name, rarity: species.rarity, kg: 5.62, value: 506, fight: 1.3, sizeRoll: 0.72 };
+    cast.distance = 0.52; cast.tension = 0.68; cast.stamina = 0.44;
+    cast.surging = 0.8; cast.leap = 0.62; cast.holding = true;
+    cast.bobber = { x: 652, y: 318, landed: true, depthBand: 0 };
+    cast.fishPos = { x: 652, y: 258 };
+    say(game, 'FISH ON! Ease off when tension spikes — a full bar snaps the line!', 999);
+  } else if (shot === 'cast') {
+    cast.phase = 'waiting';
+    cast.aim = 0.72; cast.power = 0.74;
+    cast.bobber = { x: 664, y: 336, landed: true, depthBand: 1 };
+    const species = speciesById('reef-darter');
+    cast.fish = { speciesId: species.id, name: species.name, rarity: species.rarity, kg: 1.81, value: 51, fight: 0.7, sizeRoll: 0.55 };
+    cast.approach = 0.78;
+    cast.fishPos = { x: 596, y: 428 };
+    say(game, 'Something is circling the bobber… wait for the ! then strike!', 999);
+  } else if (shot === 'catch') {
+    const species = speciesById('coral-grouper');
+    const entry = recordCatch(game, {
+      speciesId: species.id, name: species.name, rarity: species.rarity,
+      kg: 7.24, value: 246, fight: 1.05, sizeRoll: 0.78,
+    }, null);
+    cast.phase = 'caught';
+    cast.lastCatch = entry;
+    cast.resultTimer = 3.4;
+    cast.bobber = { x: 402, y: 336, landed: true, depthBand: 1 };
+    cast.fishPos = { x: 402, y: 300 };
+    say(game, 'Coral Grouper landed! It goes in the log — sell it at the shop.', 999);
+  } else if (shot === 'shop') {
+    game.panelTab = 'shop';
+    game.spotIndex = 2;
+    game.ambient = ambientCast(createSeededRandom(4242), 2, 11);
+    cast.phase = 'idle';
+    cast.aim = 0.58; cast.power = 0.46;
+    say(game, 'Reef Drop unlocked! Upgrade tackle, then chase the Coral Grouper.', 999);
+  }
+  return game;
+}
+
+export { SPECIES, SPOTS, TACKLE };

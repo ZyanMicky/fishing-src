@@ -1,0 +1,79 @@
+# Sunfall Lagoon — Cast, Fight & Log: 12 Species, 4 Spots, Tackle Shop, Day Timer
+
+[![make.fun](https://make.fun/badge/best-fishing-game-20261213-1200.svg)](https://make.fun/bounty/best-fishing-game-20261213-1200)
+[![rank](https://make.fun/badge/best-fishing-game-20261213-1200/ZyanMicky/fishing-src/rank.svg)](https://make.fun/bounty/best-fishing-game-20261213-1200)
+[![reward](https://make.fun/badge/best-fishing-game-20261213-1200/ZyanMicky/fishing-src/reward.svg)](https://make.fun/bounty/best-fishing-game-20261213-1200)
+
+Entry for the make.fun bounty [Best Fishing Game](https://make.fun/bounty/best-fishing-game-20261213-1200)
+(referral: https://make.fun/r/3p4skphc).
+
+A bright sunrise fishing game on a tropical lagoon. The water is a clear
+cross-section, so you watch every fish circle the bobber, strike on the bite,
+and fight it to the pier while the line tension bar decides whether the fish
+or the line gives up first. Every catch is counted in the catch log — weighed,
+priced, and totalled as "what the day was worth" — then sold in the tackle
+shop to upgrade your gear and buy passage to deeper spots.
+
+## What's in the lagoon
+
+- **Cast** — hold SPACE / mouse to charge the power meter, release to throw.
+  Soft casts fish the surface, medium casts mid-water, full power the deep.
+  Aim with the mouse or ←/→.
+- **Bite** — a fish circles the bobber, then the red **!** flashes: strike in
+  the window or it spits the hook. Striking early scares it off.
+- **Fight** — hold to reel, let go to cool the **LINE TENSION** bar. Fish
+  surge, stamina drains, a full tension bar snaps the line, and tired fish
+  come in easy. Big fish breach out of the water on the line.
+- **12 original species** — Emberfin, Sand Darter, Kelp Perch, Glass Koi,
+  Sunscale, Reef Darter, Moonbelly, Coral Grouper, Storm Eel, Velvet Ray,
+  Dawn Arowana and the Abyss Levi, across Common / Rare / Epic / Legendary,
+  each with its own silhouette, weight band and coin value. Collection grid
+  tracks counts and personal bests.
+- **4 spots** — Sunrise Pier and Coral Lagoon open at dawn; Reef Drop (260c)
+  and Deep Trench (750c) are bought with catch money. Keys 1–4 travel.
+- **Catch log + tackle shop** — the ledger panel always shows the day's worth,
+  the last five catches, Sell All, and Rod / Reel / Lure / Bait upgrades
+  (5 levels each: longer casts, cooler tension, rarer and bigger fish).
+- **Day timer + quest** — 3 minutes per day, a rotating daily quest with a
+  coin reward, and an end-of-day summary of exactly what the day was worth.
+- **Synth audio** — cast whoosh, splash, bite chirp, reel clicks, tension
+  creak, catch jingles and a soft lagoon pad, all WebAudio, no files. M mutes.
+- **Seeded** — `?seed=2026` replays the same lagoon; screenshot states via
+  `?shot=cover|cast|catch|shop&seed=2026`. Fully offline, no network.
+
+## How to play
+
+| Input | Action |
+|---|---|
+| Hold SPACE / mouse, release | Charge and throw the cast |
+| SPACE / click on the **!** | Strike the bite |
+| Hold SPACE / mouse | Reel in (watch LINE TENSION) |
+| Mouse / ← → | Aim |
+| 1–4 | Travel between spots |
+| H / P / M | Help / pause / mute |
+
+## Run it
+
+```bash
+node serve.ts                      # play at http://localhost:8080
+MAKEFUN_OUTPUT_DIR=out node main.ts  # package entry + seeded dock report
+```
+
+`main.ts` copies `game/` and `screenshots/` to the output directory and writes
+`dossier.json` with the vendored make.fun library, after printing a
+deterministic 240-cast balance simulation ("dock report").
+
+## Source layout
+
+- `game/src/species-table.js` — the 12 species, rarity odds, fish rolling
+- `game/src/spots.js` — 4 spots, tackle catalogue, daily quests
+- `game/src/game-state.js` — day clock, log, collection, shop, shot presets
+- `game/src/cast-and-fight.js` — cast arc, bite window, tension/stamina fight
+- `game/src/render-lagoon.js` — sunrise sky, x-ray water, vector fish
+- `game/src/render-angler.js` — pier and the expressive angler, bending rod
+- `game/src/render-panels.js` — HUD, meters, catch card, ledger panel
+- `game/src/audio-synth.js` — all sound, synthesized
+- `game/src/seeded-random.js` — mulberry32 deterministic RNG
+- `game/src/main.js` — input, loop, `window.__lagoon` playtest API
+
+MIT licensed.

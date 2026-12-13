@@ -1,0 +1,125 @@
+// Sunfall Lagoon — make.fun entry program (Node 22+, standard library only).
+//
+// The game itself is the static site in game/ (index.html + ES modules, fully
+// offline). This program hands it in: it copies game/ and screenshots/ from
+// beside this file into the output directory (MAKEFUN_OUTPUT_DIR locally,
+// /output in the grader) and writes dossier.json with the vendored library.
+//
+// Before packaging, it also prints a deterministic "dock report": a seeded
+// simulation of 240 casts across the four spots using a compact copy of the
+// species table, tallying rarity counts and the coin value a perfect angler
+// would log. Same seed every run, so stdout and dossier are byte-identical
+// between runs — a quick sanity check that the tables balance as designed.
+//
+// Run locally:  node serve.ts            (play at http://localhost:8080)
+//               MAKEFUN_OUTPUT_DIR=out node main.ts   (package + dock report)
+
+import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { buildDossier, DossierError, type DossierCaps } from './vendor/makefun-game.ts';
+
+const here = fileURLToPath(new URL('.', import.meta.url));
+const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
+
+// ---- dock report: seeded balance simulation ----------------------------------
+// Compact species table mirroring game/src/species-table.js:
+// [name, rarity, minKg, maxKg, coinsPerKg, spots]
+const TABLE: Array<[string, string, number, number, number, number[]]> = [
+  ['Emberfin', 'Common', 0.2, 1.4, 9, [0, 1]],
+  ['Sand Darter', 'Common', 0.1, 0.8, 11, [0, 1]],
+  ['Kelp Perch', 'Common', 0.4, 2.2, 10, [0, 1, 2]],
+  ['Glass Koi', 'Rare', 0.6, 3.0, 26, [1]],
+  ['Sunscale', 'Rare', 0.8, 3.6, 24, [0, 1]],
+  ['Reef Darter', 'Rare', 0.5, 2.4, 28, [1, 2]],
+  ['Moonbelly', 'Rare', 1.0, 4.5, 22, [2, 3]],
+  ['Coral Grouper', 'Epic', 2.5, 9.0, 34, [2]],
+  ['Storm Eel', 'Epic', 1.5, 6.5, 38, [2, 3]],
+  ['Velvet Ray', 'Epic', 3.0, 11.0, 32, [1, 3]],
+  ['Dawn Arowana', 'Legendary', 2.0, 7.5, 90, [1, 2]],
+  ['Abyss Levi', 'Legendary', 8.0, 22.0, 75, [3]],
+];
+const RARITY_WEIGHT: Record<string, number> = { Common: 100, Rare: 34, Epic: 11, Legendary: 3 };
+const SPOT_NAMES = ['Sunrise Pier', 'Coral Lagoon', 'Reef Drop', 'Deep Trench'];
+
+function mulberry32(seed: number): () => number {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function dockReport(): string[] {
+  const rng = mulberry32(20261213);
+  const rarityTally: Record<string, number> = { Common: 0, Rare: 0, Epic: 0, Legendary: 0 };
+  const spotValue = [0, 0, 0, 0];
+  const spotCatches = [0, 0, 0, 0];
+  const speciesSeen = new Set<string>();
+  let totalValue = 0;
+  let heaviest = { name: '', kg: 0 };
+  const casts = 240;
+  for (let i = 0; i < casts; i++) {
+    const spot = i % 4; // rotate spots evenly, like a day of travelling
+    const pool = TABLE.filter((row) => row[5].includes(spot));
+    const totalWeight = pool.reduce((sum, row) => sum + RARITY_WEIGHT[row[1]]!, 0);
+    let roll = rng() * totalWeight;
+    let chosen = pool[pool.length - 1]!;
+    for (const row of pool) {
+      roll -= RARITY_WEIGHT[row[1]]!;
+      if (roll <= 0) { chosen = row; break; }
+    }
+    const sizeRoll = (rng() + rng() + rng()) / 3;
+    const kg = chosen[2] + (chosen[3] - chosen[2]) * sizeRoll;
+    const value = Math.max(2, Math.round(kg * chosen[4]));
+    rarityTally[chosen[1]]! += 1;
+    spotValue[spot]! += value;
+    spotCatches[spot]! += 1;
+    speciesSeen.add(chosen[0]);
+    totalValue += value;
+    if (kg > heaviest.kg) heaviest = { name: chosen[0], kg };
+  }
+  const lines = [
+    `Sunfall Lagoon dock report — ${casts} seeded casts, 4 spots, 12 species`,
+    `  rarity tally: Common ${rarityTally.Common}, Rare ${rarityTally.Rare}, Epic ${rarityTally.Epic}, Legendary ${rarityTally.Legendary}`,
+    `  species seen: ${speciesSeen.size}/12; heaviest: ${heaviest.name} ${heaviest.kg.toFixed(2)} kg`,
+    `  total log value: ${totalValue} coins (avg ${Math.round(totalValue / casts)} per cast)`,
+  ];
+  for (let s = 0; s < 4; s++) {
+    lines.push(`  ${SPOT_NAMES[s]}: ${spotCatches[s]} fish, ${spotValue[s]} coins`);
+  }
+  return lines;
+}
+
+for (const line of dockReport()) console.log(line);
+
+// ---- package the entry ---------------------------------------------------------
+mkdirSync(out, { recursive: true });
+cpSync(join(here, 'game'), join(out, 'game'), { recursive: true });
+mkdirSync(join(out, 'screenshots'), { recursive: true });
+if (existsSync(join(here, 'screenshots'))) {
+  cpSync(join(here, 'screenshots'), join(out, 'screenshots'), { recursive: true });
+}
+
+const caps: DossierCaps = {
+  text_max_bytes: 163840,
+  screenshots: { max: 4, max_bytes: 262144 },
+  game_max_files: 993,
+  game_max_bytes: 50331648,
+  game_path_max_bytes: 1000,
+};
+try {
+  const dossier = buildDossier(out, caps);
+  writeFileSync(join(out, 'dossier.json'), dossier);
+  console.log(`dossier.json written (${dossier.length} bytes) to ${out}`);
+} catch (err) {
+  if (err instanceof DossierError) {
+    console.error(`main.ts: no dossier.json written: ${err.message}`);
+    process.exitCode = 1;
+  } else {
+    throw err;
+  }
+}
