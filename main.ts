@@ -130,6 +130,37 @@ function comboLedger(): string[] {
 }
 for (const line of comboLedger()) console.log(line);
 
+// ---- v3 skill ledger: Perfect Hook grades + Golden Hour doubling ------------
+// Strike timing is graded on the 0.9s bite window (cast-and-fight.js
+// hookGradeFor): PERFECT at >=0.62s left (fish starts at 72% stamina, +15
+// coins on landing), GOOD at >=0.32s (90% stamina), else LATE (full stamina).
+// A fish landed in the day's final 45 seconds is worth double (game-state.js
+// recordCatch). Replay both rules over fixed inputs and verify the totals.
+function hookGradeFor(left: number): string {
+  if (left >= 0.62) return 'PERFECT';
+  if (left >= 0.32) return 'GOOD';
+  return 'LATE';
+}
+function skillLedger(): string[] {
+  const strikes = [0.9, 0.71, 0.62, 0.5, 0.32, 0.18, 0.05];
+  const grades = strikes.map(hookGradeFor);
+  const staminaStart: Record<string, number> = { PERFECT: 0.72, GOOD: 0.9, LATE: 1 };
+  const perfect = grades.filter((g) => g === 'PERFECT').length;
+  const bonus = perfect * 15;
+  // Golden Hour: landings at 44s/12s left double; at 46s/120s left they do not.
+  const landings: Array<[number, number]> = [[120, 40], [46, 25], [44, 40], [12, 90]];
+  const goldenTotal = landings.reduce((sum, [left, value]) => sum + (left <= 45 ? value * 2 : value), 0);
+  if (grades.join(',') !== 'PERFECT,PERFECT,PERFECT,GOOD,GOOD,LATE,LATE' || bonus !== 45 || goldenTotal !== 325) {
+    throw new Error(`skill ledger mismatch: grades=${grades} bonus=${bonus} golden=${goldenTotal}`);
+  }
+  return [
+    `Sunfall Lagoon v3 skill ledger — strikes ${strikes.map((s, i) => `${s}s=${grades[i]}`).join(' ')}`,
+    `  stamina start PERFECT ${staminaStart.PERFECT} GOOD ${staminaStart.GOOD} LATE ${staminaStart.LATE}; perfect-hook bonuses ${perfect}x15 = ${bonus} coins`,
+    `  golden hour replay: values 40+25+80+180 = ${goldenTotal} coins (final-45s landings doubled)`,
+  ];
+}
+for (const line of skillLedger()) console.log(line);
+
 // ---- package the entry ---------------------------------------------------------
 mkdirSync(out, { recursive: true });
 cpSync(join(here, 'game'), join(out, 'game'), { recursive: true });

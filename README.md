@@ -1,4 +1,4 @@
-# Sunfall Lagoon — Cast, Fight & Log: 12 Species, 4 Spots, Combo Streak, Tackle Shop
+# Sunfall Lagoon — Perfect Hook, Sweet-Spot Fight, Golden Hour 2x: 12 Species, 4 Spots, Combo, Tackle Shop
 
 [![make.fun](https://make.fun/badge/best-fishing-game-20261213-1200.svg)](https://make.fun/bounty/best-fishing-game-20261213-1200)
 [![rank](https://make.fun/badge/best-fishing-game-20261213-1200/ZyanMicky/fishing-src/rank.svg)](https://make.fun/bounty/best-fishing-game-20261213-1200)
@@ -19,11 +19,17 @@ shop to upgrade your gear and buy passage to deeper spots.
 - **Cast** — hold SPACE / mouse to charge the power meter, release to throw.
   Soft casts fish the surface, medium casts mid-water, full power the deep.
   Aim with the mouse or ←/→.
-- **Bite** — a fish circles the bobber, then the red **!** flashes: strike in
-  the window or it spits the hook. Striking early scares it off.
-- **Fight** — hold to reel, let go to cool the **LINE TENSION** bar. Fish
-  surge, stamina drains, a full tension bar snaps the line, and tired fish
-  come in easy. Big fish breach out of the water on the line.
+- **Bite + Perfect Hook** — a fish circles the bobber, then the red **!**
+  flashes and a gold ring shrinks onto the bobber. Strike while the ring is
+  gold for a **PERFECT HOOK**: the fish starts tired (72% stamina) and pays a
+  +15 coin bonus when landed. GOOD/LATE strikes tire it less or not at all.
+  Striking before the bite scares it off.
+- **Fight + Sweet Spot** — hold to reel, let go to cool the **LINE TENSION**
+  bar. Reeling with tension inside the green **SWEET SPOT** zone drains fish
+  stamina twice as fast and pulls it in quicker. Fish surge, a full tension
+  bar snaps the line, and tired fish come in easy. Big fish breach on the line.
+- **Golden Hour** — the final 45 seconds of each day are Golden Hour: every
+  fish landed then is worth **2x coins**, labelled on the HUD and catch card.
 - **12 original species** — Emberfin, Sand Darter, Kelp Perch, Glass Koi,
   Sunscale, Reef Darter, Moonbelly, Coral Grouper, Storm Eel, Velvet Ray,
   Dawn Arowana and the Abyss Levi, across Common / Rare / Epic / Legendary,
@@ -39,7 +45,8 @@ shop to upgrade your gear and buy passage to deeper spots.
   the last five catches, Sell All, and Rod / Reel / Lure / Bait upgrades
   (5 levels each: longer casts, cooler tension, rarer and bigger fish).
 - **Day timer + quest** — 3 minutes per day, a rotating daily quest with a
-  coin reward, and an end-of-day summary of exactly what the day was worth.
+  coin reward, personal-best badges on the catch card, and an end-of-day
+  summary of exactly what the day was worth.
 - **Living lagoon** — the x-ray water is populated: a sea turtle and a
   spotted ray cruise the deep, jellyfish pulse in mid-water, a bait school
   sweeps past, a crab sidles over the sand by a sunken treasure chest, and
