@@ -12,6 +12,28 @@ export const GOLDEN_SECONDS = 45; // final 45s: Golden Hour, catches worth 2x
 export function goldenHour(game) {
   return !game.dayOver && game.dayTimeLeft > 0 && game.dayTimeLeft <= GOLDEN_SECONDS;
 }
+// v4 FEVER FRENZY: skill fills the fever meter (Perfect Hook +34, landed fish
+// +10..+34 by rarity); at 100 the lagoon erupts for 20s — every catch pays
+// +50%, bites come ~2x faster, and each frenzy catch adds +4s (cap 20s).
+// It stacks with Golden Hour: 2x x 1.5 = a 3x trophy payday.
+export const FRENZY_SECONDS = 20;
+export const FRENZY_MULT = 1.5;
+export const FEVER_BY_RARITY = { Common: 10, Rare: 16, Epic: 24, Legendary: 34 };
+export function frenzyActive(game) { return game.frenzyLeft > 0; }
+export function catchMultiplier(game) {
+  return (goldenHour(game) ? 2 : 1) * (frenzyActive(game) ? FRENZY_MULT : 1);
+}
+// Feed the meter; returns true when this gain ignites the frenzy.
+export function addFever(game, amount) {
+  if (frenzyActive(game)) { game.frenzyLeft = Math.min(FRENZY_SECONDS, game.frenzyLeft + 2); return false; }
+  game.fever = Math.min(100, game.fever + amount);
+  if (game.fever >= 100) {
+    game.frenzyLeft = FRENZY_SECONDS;
+    say(game, 'FEVER FRENZY! +50% coins and faster bites for 20 seconds!', 4.5);
+    return true;
+  }
+  return false;
+}
 
 export function createGame(seed) {
   const rng = createSeededRandom(seed);
@@ -29,6 +51,9 @@ export function createGame(seed) {
     streak: 0,                          // consecutive landed fish (combo)
     bestStreak: 0,
     perfectHooks: 0,                    // strikes landed in the gold ring
+    fever: 0,                           // 0..100 meter toward FEVER FRENZY
+    frenzyLeft: 0,                      // seconds of +50% frenzy remaining
+    frenzyCatches: 0,                   // fish landed inside a frenzy today
     comboBonusToday: 0,
     valueToday: 0,                      // coins the day was worth (unsold + sold)
     soldToday: 0,
@@ -117,11 +142,12 @@ export function recordCatch(game, fish, audio) {
   game.bestStreak = Math.max(game.bestStreak, game.streak);
   const comboBonus = game.streak >= 3 ? Math.min(25, (game.streak - 2) * 5) : 0;
   if (comboBonus > 0) { game.coins += comboBonus; game.comboBonusToday += comboBonus; }
-  // Golden Hour: a fish landed in the day's final 45 seconds is worth double.
+  // Golden Hour doubles a catch; FEVER FRENZY adds +50% on top (3x stacked).
   const golden = goldenHour(game);
-  const value = golden ? fish.value * 2 : fish.value;
+  const frenzy = frenzyActive(game);
+  const value = Math.round(fish.value * catchMultiplier(game));
   const isPB = fish.kg > prev.bestKg; // heaviest of its species so far
-  const entry = { ...fish, value, golden, isPB, sold: false, isNew, day: game.day, streak: game.streak, comboBonus };
+  const entry = { ...fish, value, golden, frenzy, isPB, sold: false, isNew, day: game.day, streak: game.streak, comboBonus };
   game.log.unshift(entry);
   game.caughtToday += 1;
   game.valueToday += value;
@@ -132,6 +158,14 @@ export function recordCatch(game, fish, audio) {
     game.coins += game.quest.reward;
     say(game, `Quest complete: ${game.quest.text}  +${game.quest.reward} coins!`, 4.5);
     if (audio) audio.questDone();
+  }
+  // Fever: a landed fish feeds the meter by rarity; inside a frenzy it
+  // instead buys +4 more seconds of +50% (capped), so a hot streak snowballs.
+  if (frenzy) {
+    game.frenzyCatches += 1;
+    game.frenzyLeft = Math.min(FRENZY_SECONDS, game.frenzyLeft + 4);
+  } else {
+    addFever(game, FEVER_BY_RARITY[fish.rarity] ?? 10);
   }
   return entry;
 }
@@ -204,6 +238,7 @@ export function nextDay(game) {
   game.caughtToday = 0;
   game.streak = 0;
   game.bestStreak = 0;
+  game.fever = 0; game.frenzyLeft = 0; game.frenzyCatches = 0; game.perfectHooks = 0;
   game.comboBonusToday = 0;
   game.valueToday = 0;
   game.soldToday = 0;
@@ -245,6 +280,7 @@ export function applyShotPreset(game, shot) {
   game.log[4].sold = true; game.log[3].sold = true;
   game.soldToday = game.log.filter((e) => e.sold).reduce((s, e) => s + e.value, 0);
   game.quest = QUESTS[0]; game.questDone = true; // seeded log already landed 3 Rare+
+  game.fever = 0; game.frenzyLeft = 0; game.frenzyCatches = 0; // presets set fever explicitly
 
   const cast = game.cast;
   if (shot === 'cover') {
@@ -256,10 +292,11 @@ export function applyShotPreset(game, shot) {
     cast.surging = 0.8; cast.leap = 0.92; cast.holding = true;
     cast.hookGrade = 'PERFECT';
     game.perfectHooks = 2;
-    game.dayTimeLeft = 41; // Golden Hour: this legendary lands for double
-    cast.bobber = { x: 658, y: 318, landed: true, depthBand: 0 };
-    cast.fishPos = { x: 658, y: 274 };
-    say(game, 'GOLDEN HOUR 2x! Keep tension in the green SWEET SPOT to tire it twice as fast!', 999);
+    game.fever = 100; game.frenzyLeft = 14; game.frenzyCatches = 2; // frenzy live
+    game.dayTimeLeft = 41; // Golden Hour + Frenzy: this legendary lands for 3x
+    cast.bobber = { x: 676, y: 318, landed: true, depthBand: 0 };
+    cast.fishPos = { x: 676, y: 268 };
+    say(game, 'FEVER FRENZY +50% x GOLDEN 2x = 3x! Land the LEGENDARY in the SWEET SPOT!', 999);
   } else if (shot === 'cast') {
     // The bite moment: gold ring shrinking onto the bobber, strike window open.
     cast.phase = 'bite';
@@ -269,25 +306,30 @@ export function applyShotPreset(game, shot) {
     const species = speciesById('reef-darter');
     cast.fish = { speciesId: species.id, name: species.name, rarity: species.rarity, kg: 1.81, value: 51, fight: 0.7, sizeRoll: 0.55 };
     cast.approach = 1;
+    game.fever = 78; // one PERFECT HOOK (+34) ignites FEVER FRENZY
     cast.fishPos = { x: 630, y: 428 };
-    say(game, 'BITE! Strike while the ring is gold for a PERFECT HOOK — the fish starts tired!', 999);
+    say(game, 'BITE! Gold-ring strike = PERFECT HOOK +34 FEVER — ignite the FRENZY!', 999);
   } else if (shot === 'catch') {
-    const species = speciesById('coral-grouper');
+    // The trophy moment: a LEGENDARY landed inside Golden Hour + FEVER
+    // FRENZY, so the card shows the full 3x stack on a 616-coin fish.
+    game.dayTimeLeft = 38; game.fever = 100; game.frenzyLeft = 16; game.frenzyCatches = 1;
+    const species = speciesById('dawn-arowana');
     const entry = recordCatch(game, {
       speciesId: species.id, name: species.name, rarity: species.rarity,
-      kg: 7.24, value: 246, fight: 1.05, sizeRoll: 0.78,
+      kg: 6.84, value: 616, fight: 1.25, sizeRoll: 0.9,
     }, null);
     cast.phase = 'caught';
     cast.lastCatch = entry;
     cast.resultTimer = 3.4;
     cast.bobber = { x: 402, y: 336, landed: true, depthBand: 1 };
     cast.fishPos = { x: 402, y: 300 };
-    say(game, 'Coral Grouper landed! It goes in the log — sell it at the shop.', 999);
+    say(game, 'LEGENDARY TROPHY! 6.84 kg Dawn Arowana — GOLDEN 2x x FRENZY +50% = 3x payday!', 999);
   } else if (shot === 'shop') {
     game.panelTab = 'shop';
     game.spotIndex = 2;
     game.ambient = ambientCast(createSeededRandom(4242), 2, 16);
     cast.phase = 'idle';
+    game.fever = 64;
     cast.aim = 0.58; cast.power = 0.46;
     say(game, 'Reef Drop unlocked! Upgrade tackle, then chase the Coral Grouper.', 999);
   }

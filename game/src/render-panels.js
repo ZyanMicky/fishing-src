@@ -6,7 +6,7 @@
 import { SCENE, depthBandName, inSweetSpot, SWEET_LO, SWEET_HI } from './cast-and-fight.js';
 import { SPECIES, RARITIES } from './species-table.js';
 import { SPOTS, TACKLE } from './spots.js';
-import { collectionCount, unsoldValue, questProgress, DAY_SECONDS, goldenHour } from './game-state.js';
+import { collectionCount, unsoldValue, questProgress, DAY_SECONDS, goldenHour, frenzyActive, catchMultiplier } from './game-state.js';
 import { drawFish } from './render-lagoon.js';
 
 const INK = '#173a45';
@@ -76,7 +76,7 @@ function drawHud(ctx, game, buttons) {
   ctx.fillText('SUNFALL LAGOON', 16, 37);
   ctx.fillStyle = 'rgba(255,255,255,0.85)';
   ctx.font = '700 12px system-ui, sans-serif';
-  ctx.fillText('12 species · 4 spots · tackle shop · combo · golden hour', 16, 51);
+  ctx.fillText('12 species · 4 spots · FEVER FRENZY +50% · golden hour 2x', 16, 51);
   if (goldenHour(game)) {
     pill(ctx, 458, 6, '★ GOLDEN 2x', '#ffb703', '#6b4500', 12.5);
   }
@@ -127,6 +127,38 @@ function drawHud(ctx, game, buttons) {
     buttons.push({ x: tx, y: 64, w, h: 32, action: 'spot', data: i });
     tx += w + 8;
   });
+  drawFeverMeter(ctx, game);
+}
+
+// FEVER meter, top-left under the title: always visible, thumbnail-readable.
+// Pink-orange fill; in a frenzy it pulses with the +50% countdown.
+function drawFeverMeter(ctx, game) {
+  const x = 14, y = 62, w = 240, h = 34;
+  const frenzy = frenzyActive(game);
+  ctx.fillStyle = frenzy ? 'rgba(120,10,60,0.92)' : 'rgba(8,52,64,0.85)';
+  rr(ctx, x, y, w, h, 17); ctx.fill();
+  ctx.strokeStyle = frenzy ? '#ffd93c' : 'rgba(255,255,255,0.75)';
+  ctx.lineWidth = frenzy ? 3 : 1.8; ctx.stroke();
+  const frac = frenzy ? Math.min(1, game.frenzyLeft / 20) : Math.min(1, game.fever / 100);
+  const grad = ctx.createLinearGradient(x, 0, x + w, 0);
+  grad.addColorStop(0, '#ff5d8f'); grad.addColorStop(0.6, '#ff7b3d'); grad.addColorStop(1, '#ffd93c');
+  ctx.fillStyle = grad;
+  if (frac > 0.02) { rr(ctx, x + 3, y + 3, Math.max(20, (w - 6) * frac), h - 6, 14); ctx.fill(); }
+  if (frenzy) { // sparkle ticks racing along the bar
+    ctx.fillStyle = 'rgba(255,255,255,0.9)';
+    for (let i = 0; i < 7; i++) {
+      const sx = x + 16 + ((i * 37 + game.time * 90) % (w - 32));
+      ctx.beginPath(); ctx.arc(sx, y + 8 + (i % 3) * 9, 2.2, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '900 14.5px system-ui, sans-serif'; ctx.textAlign = 'center';
+  const feverLabel = frenzy ? `FEVER FRENZY +50% · ${Math.ceil(game.frenzyLeft)}s`
+    : `FEVER ${Math.floor(game.fever)}/100 — FRENZY +50%`;
+  ctx.strokeStyle = 'rgba(90,10,40,0.55)'; ctx.lineWidth = 3;
+  ctx.strokeText(feverLabel, x + w / 2, y + 22);
+  ctx.fillText(feverLabel, x + w / 2, y + 22);
+  ctx.textAlign = 'left';
 }
 
 // ---- scene overlays: meters, bite, message, cards -----------------------------
@@ -188,7 +220,7 @@ function drawSceneOverlays(ctx, game, buttons) {
     ctx.fillText(banner, 302 + bw / 2, 129);
     ctx.textAlign = 'left';
     if (game.streak >= 2) {
-      pill(ctx, 302 + bw + 9, 106, `COMBO x${game.streak}`, '#ffb703', '#6b4500', 15.5);
+      pill(ctx, 302 + bw + 9, 106, `COMBO x${game.streak}`, '#ffb703', '#6b4500', 16.5);
     }
     const sweet = inSweetSpot(cast);
     const tensionColor = cast.tension > 0.78 ? '#ff3b30' : sweet ? '#2ee66b' : cast.tension > 0.55 ? '#ff9500' : '#ffd166';
@@ -204,6 +236,11 @@ function drawSceneOverlays(ctx, game, buttons) {
     if (cast.surging > 0) pill(ctx, 648, 200, 'SURGE!', '#8b3fd9', '#fff', 14);
     if (cast.hookGrade === 'PERFECT') {
       pill(ctx, 330, 246, '★ PERFECT HOOK — fish started tired (+15 bonus)', '#ffb703', '#6b4500', 12.5);
+    }
+    const mult = catchMultiplier(game);
+    if (mult > 1) {
+      pill(ctx, 330, 280, `LAND IT = ${Math.round(cast.fish.value * mult).toLocaleString('en-US')} COINS (${mult}x${frenzyActive(game) && goldenHour(game) ? ': GOLDEN x FRENZY' : frenzyActive(game) ? ' FRENZY' : ' GOLDEN'})`,
+        '#c2185b', '#ffffff', 14.5);
     }
   }
 
@@ -281,7 +318,7 @@ function drawCatchCard(ctx, game) {
   const entry = game.cast.lastCatch;
   const species = SPECIES.find((s) => s.id === entry.speciesId);
   const rarity = RARITIES[entry.rarity];
-  const x = 238, y = 122, w = 404, h = 282;
+  const x = 214, y = 108, w = 452, h = 322;
   ctx.fillStyle = 'rgba(8,52,64,0.35)';
   rr(ctx, x + 6, y + 8, w, h, 20); ctx.fill();
   ctx.fillStyle = '#fffdf6';
@@ -289,20 +326,52 @@ function drawCatchCard(ctx, game) {
   ctx.strokeStyle = rarity.color; ctx.lineWidth = 5; ctx.stroke();
   pill(ctx, x + 18, y + 16, entry.isNew ? 'NEW SPECIES!' : 'CAUGHT!', entry.isNew ? '#d98a00' : '#2e9e6b', '#fff', 14);
   pill(ctx, x + w - 128, y + 16, entry.rarity.toUpperCase(), rarity.color, '#fff', 14);
-  // Water tank backdrop for the fish portrait.
-  const tank = ctx.createLinearGradient(0, y + 56, 0, y + 168);
-  tank.addColorStop(0, '#7fe3dc'); tank.addColorStop(1, '#159a9e');
+  // Water tank backdrop for the fish portrait, with a rotating sunburst
+  // behind Epic/Legendary trophies and deterministic confetti.
+  const tank = ctx.createLinearGradient(0, y + 58, 0, y + 186);
+  tank.addColorStop(0, entry.rarity === 'Legendary' ? '#ffe9a8' : '#7fe3dc');
+  tank.addColorStop(1, entry.rarity === 'Legendary' ? '#ffb703' : '#159a9e');
   ctx.fillStyle = tank;
-  rr(ctx, x + 18, y + 56, w - 36, 112, 14); ctx.fill();
-  drawFish(ctx, species, x + w / 2, y + 112, 158 + entry.sizeRoll * 44, 1, { time: game.time, phase: 0.6 });
-  if (entry.isPB) pill(ctx, x + w - 172, y + 64, '★ PERSONAL BEST', '#ffb703', '#6b4500', 12.5);
-  if (entry.golden) pill(ctx, x + 26, y + 64, '★ GOLDEN HOUR 2x', '#ffb703', '#6b4500', 12.5);
+  rr(ctx, x + 18, y + 58, w - 36, 128, 14); ctx.fill();
+  ctx.save();
+  rr(ctx, x + 18, y + 58, w - 36, 128, 14); ctx.clip();
+  if (entry.rarity === 'Legendary' || entry.rarity === 'Epic') {
+    ctx.fillStyle = 'rgba(255,255,255,0.35)';
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2 + game.time * 0.25;
+      ctx.beginPath();
+      ctx.moveTo(x + w / 2, y + 122);
+      ctx.arc(x + w / 2, y + 122, 300, a, a + 0.16);
+      ctx.closePath(); ctx.fill();
+    }
+  }
+  const confetti = ['#ff5d8f', '#ffd93c', '#2ee66b', '#35b6ff', '#ffffff'];
+  for (let i = 0; i < 46; i++) {
+    ctx.fillStyle = confetti[i % confetti.length];
+    const cx = x + 30 + ((i * 89) % (w - 60));
+    const cy = y + 66 + ((i * 53) % 112);
+    ctx.save(); ctx.translate(cx, cy); ctx.rotate(i * 1.7);
+    ctx.fillRect(-4, -2, 8, 4); ctx.restore();
+  }
+  ctx.restore();
+  drawFish(ctx, species, x + w / 2, y + 128, 150 + entry.sizeRoll * 38, 1, { time: game.time, phase: 0.6 });
+  if (entry.rarity === 'Legendary') {
+    ctx.font = '900 15px system-ui, sans-serif';
+    const trophy = '★ LEGENDARY TROPHY ★';
+    pill(ctx, x + w / 2 - (ctx.measureText(trophy).width + 28) / 2, y + 62, trophy, '#c2185b', '#ffffff', 15);
+  }
+  if (entry.isPB) pill(ctx, x + w - 172, y + 150, '★ PERSONAL BEST', '#ffb703', '#6b4500', 12.5);
+  if (entry.golden) pill(ctx, x + 26, y + 150, '★ GOLDEN 2x', '#ffb703', '#6b4500', 12.5);
+  if (entry.frenzy) pill(ctx, x + 26, y + 120, 'FEVER FRENZY +50%', '#c2185b', '#ffffff', 12.5);
   ctx.fillStyle = INK; ctx.textAlign = 'center';
+  ctx.font = '900 33px system-ui, sans-serif';
+  ctx.fillText(entry.name, x + w / 2, y + 224);
   ctx.font = '900 30px system-ui, sans-serif';
-  ctx.fillText(entry.name, x + w / 2, y + 206);
-  ctx.font = '800 17px system-ui, sans-serif';
+  ctx.fillStyle = '#b3540a';
+  ctx.fillText(`${entry.value.toLocaleString('en-US')} COINS`, x + w / 2, y + 258);
+  ctx.font = '800 15.5px system-ui, sans-serif';
   ctx.fillStyle = TEAL;
-  ctx.fillText(`${entry.kg.toFixed(2)} kg   ·   worth ${entry.value} coins   ·   log #${game.caughtToday} today`, x + w / 2, y + 234);
+  ctx.fillText(`${entry.kg.toFixed(2)} kg · log #${game.caughtToday} today${entry.golden && entry.frenzy ? ' · 3x STACKED BONUS' : ''}`, x + w / 2, y + 282);
   if (entry.comboBonus > 0) {
     const comboText = `COMBO x${entry.streak}  +${entry.comboBonus} bonus coins`;
     ctx.font = '800 13px system-ui, sans-serif';
@@ -316,7 +385,8 @@ function drawCatchCard(ctx, game) {
     ctx.font = `italic 600 ${blurbSize}px system-ui, sans-serif`;
   }
   ctx.fillStyle = '#33566b';
-  ctx.fillText(species.blurb, x + w / 2, y + 258);
+  ctx.textAlign = 'center'; // pill() above reset alignment to left
+  ctx.fillText(species.blurb, x + w / 2, y + 304);
   ctx.textAlign = 'left';
 }
 
@@ -380,10 +450,11 @@ function drawHelpCard(ctx, game, buttons) {
     ['COMBO', 'Land fish in a row: from x3, +5 coins per extra link (max +25).'],
     ['SHOP', 'Sell fish, upgrade Rod / Reel / Lure / Bait, buy spots.'],
     ['DAY', '3 minutes a day. Final 45s = GOLDEN HOUR, catches 2x.'],
+    ['FEVER', 'Perfect Hooks +34, landed fish +10..34. At 100: FRENZY +50% / 20s.'],
     ['KEYS', '1-4 spots · M mute · P pause · H help'],
   ];
   lines.forEach(([key, text], i) => {
-    const ly = y + 92 + i * 35;
+    const ly = y + 88 + i * 33;
     pill(ctx, x + 34, ly - 20, key, TEAL, '#fff', 12.5);
     ctx.fillStyle = INK;
     ctx.font = '600 16.5px system-ui, sans-serif';
@@ -423,7 +494,9 @@ function drawLogTab(ctx, game, buttons, px) {
   ctx.fillText(`${game.valueToday} coins`, px + 30, 172);
   ctx.font = '700 13.5px system-ui, sans-serif';
   ctx.fillStyle = '#5b7a8c';
-  ctx.fillText(`${game.caughtToday} caught · ${unsoldValue(game)} unsold · ${game.soldToday} sold`, px + 30, 192);
+  ctx.fillText(frenzyActive(game)
+    ? `${game.caughtToday} caught · ${unsoldValue(game)} unsold`
+    : `${game.caughtToday} caught · ${unsoldValue(game)} unsold · ${game.soldToday} sold`, px + 30, 192);
   const qp = Math.min(game.quest.target, questProgress(game));
   ctx.fillStyle = game.questDone ? '#2e9e6b' : '#b3540a';
   ctx.font = '800 13.5px system-ui, sans-serif';
@@ -435,7 +508,12 @@ function drawLogTab(ctx, game, buttons, px) {
   if (game.streak >= 2) {
     ctx.fillStyle = '#b3540a';
     ctx.font = '900 14px system-ui, sans-serif';
-    ctx.fillText(`COMBO x${game.streak}${game.comboBonusToday ? ` (+${game.comboBonusToday}c)` : ''}`, px + 370, 180);
+    ctx.fillText(`COMBO x${game.streak}${game.comboBonusToday ? ` (+${game.comboBonusToday}c)` : ''}`, px + 370, 176);
+  }
+  if (frenzyActive(game)) {
+    ctx.fillStyle = '#c2185b';
+    ctx.font = '900 13.5px system-ui, sans-serif';
+    ctx.fillText(`FEVER FRENZY +50% · ${Math.ceil(game.frenzyLeft)}s`, px + 370, 192);
   }
 
   ctx.fillStyle = INK;
@@ -467,7 +545,7 @@ function drawLogTab(ctx, game, buttons, px) {
     ctx.fillText(entry.name, px + 106, y + 22);
     ctx.font = '700 12.5px system-ui, sans-serif';
     ctx.fillStyle = rarity.color;
-    ctx.fillText(`${entry.rarity.toUpperCase()} · ${entry.kg.toFixed(2)} kg${entry.isNew ? ' · NEW!' : ''}`, px + 106, y + 40);
+    ctx.fillText(`${entry.rarity.toUpperCase()} · ${entry.kg.toFixed(2)} kg${entry.isNew ? ' · NEW!' : ''}${entry.golden && entry.frenzy ? ' · 3x!' : entry.frenzy ? ' · +50%!' : entry.golden ? ' · 2x!' : ''}`, px + 106, y + 40);
     ctx.textAlign = 'right';
     if (entry.sold) {
       ctx.fillStyle = '#2e9e6b';

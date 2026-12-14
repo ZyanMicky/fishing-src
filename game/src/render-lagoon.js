@@ -69,6 +69,8 @@ export function drawFish(ctx, species, x, y, len, dir = 1, opts = {}) {
     ctx.lineTo(-L * 0.4, H * 0.12);
     ctx.bezierCurveTo(-L * 0.18, H * 0.55, L * 0.28, H * 0.58, L * 0.5, 0);
     ctx.fill();
+    ctx.strokeStyle = 'rgba(20,50,60,0.35)';
+    ctx.lineWidth = Math.max(1.4, L * 0.018); ctx.stroke();
     // Dorsal + pectoral fins.
     ctx.fillStyle = p.fin;
     ctx.beginPath();
@@ -90,9 +92,11 @@ export function drawFish(ctx, species, x, y, len, dir = 1, opts = {}) {
     ctx.clip();
     ctx.fillStyle = p.stripe;
     if (species.shape === 'koi') {
-      for (const [sx, sy, sr] of [[0.24, -0.16, 0.16], [-0.02, 0.12, 0.2], [-0.26, -0.1, 0.14]]) {
-        ctx.beginPath(); ctx.ellipse(L * sx, H * sy, L * sr, H * sr * 1.5, 0.4, 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = 0.6;
+      for (const [sx, sy, sr] of [[0.24, -0.2, 0.09], [-0.02, 0.14, 0.11], [-0.27, -0.12, 0.08]]) {
+        ctx.beginPath(); ctx.ellipse(L * sx, H * sy, L * sr, H * sr * 1.35, 0.4, 0, Math.PI * 2); ctx.fill();
       }
+      ctx.globalAlpha = 1;
     } else {
       ctx.globalAlpha = 0.55;
       for (const sx of [0.22, 0.02, -0.18]) {
@@ -650,7 +654,7 @@ function drawAmbient(ctx, game) {
       + Math.sin(game.time * 1.7 + swimmer.phase) * 6;
     const dir = swimmer.speed >= 0 ? 1 : -1;
     ctx.globalAlpha = 0.92;
-    drawFish(ctx, swimmer.species, x, y, 58 * swimmer.scale, dir,
+    drawFish(ctx, swimmer.species, x, y, 58 * swimmer.scale * (game.frenzyLeft > 0 ? 1.22 : 1), dir,
       { time: game.time, phase: swimmer.phase });
     ctx.globalAlpha = 1;
     // Bubble trail.
@@ -821,10 +825,47 @@ function drawHookedFish(ctx, game) {
     { time: game.time, phase: 1.3, angle, gape: cast.phase !== 'waiting' });
 }
 
+// v4 atmosphere: FEVER FRENZY floods the lagoon with pink-orange light and
+// racing sparkles; Golden Hour alone gets a warm amber wash. Drawn over sky
+// and water but under the fish, so the moment reads at thumbnail size.
+function drawFeverGlow(ctx, game) {
+  const frenzy = game.frenzyLeft > 0;
+  const golden = !game.dayOver && game.dayTimeLeft > 0 && game.dayTimeLeft <= 45;
+  if (!frenzy && !golden) return;
+  const grad = ctx.createLinearGradient(0, 0, 0, SCENE.height);
+  if (frenzy) {
+    grad.addColorStop(0, 'rgba(255,60,130,0.20)');
+    grad.addColorStop(0.42, 'rgba(255,140,40,0.14)');
+    grad.addColorStop(1, 'rgba(255,60,130,0.10)');
+  } else {
+    grad.addColorStop(0, 'rgba(255,183,3,0.16)');
+    grad.addColorStop(1, 'rgba(255,183,3,0.05)');
+  }
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, SCENE.width, SCENE.height);
+  if (frenzy) {
+    for (let i = 0; i < 26; i++) {
+      const sx = (i * 173 + game.time * 130) % SCENE.width;
+      const sy = 90 + ((i * 97) % 560) + Math.sin(game.time * 3 + i) * 8;
+      drawSparkle(ctx, sx, sy, 4 + (i % 3) * 2.4, i % 2 ? '#ffd93c' : '#ff8fb8');
+    }
+    // Boiling surface: extra foam rings where the frenzy school churns.
+    ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = 2.4;
+    for (let i = 0; i < 6; i++) {
+      const fx = 420 + i * 78 + Math.sin(game.time * 2.4 + i * 1.9) * 14;
+      const r = 14 + ((game.time * 34 + i * 17) % 30);
+      ctx.globalAlpha = Math.max(0, 0.85 - r / 52);
+      ctx.beginPath(); ctx.ellipse(fx, SCENE.waterY + 5, r, r * 0.3, 0, 0, Math.PI * 2); ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
+}
+
 export function renderScene(ctx, game) {
   const spot = SPOTS[game.spotIndex];
   drawSky(ctx, game, spot);
   drawWater(ctx, game, spot);
+  drawFeverGlow(ctx, game);
   drawAmbient(ctx, game);
   drawCritters(ctx, game);
   drawDepthLabels(ctx);

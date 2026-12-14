@@ -3,7 +3,7 @@
 // Scene coordinates are shared with the renderers via SCENE below.
 
 import { rollFish, speciesById } from './species-table.js';
-import { freshCast, recordCatch, say, endDay } from './game-state.js';
+import { freshCast, recordCatch, say, endDay, addFever, frenzyActive } from './game-state.js';
 
 export const SCENE = {
   width: 880, height: 800, panelX: 880,
@@ -87,7 +87,9 @@ function startWaiting(game) {
   cast.phase = 'waiting';
   cast.approach = 0;
   cast.fish = null;
-  cast.biteTimer = Math.max(0.9, game.rng.range(1.4, 4.2) - game.tackle.bait * 0.28);
+  // FEVER FRENZY: the lagoon boils — bites arrive roughly twice as fast.
+  cast.biteTimer = Math.max(0.7, (game.rng.range(1.4, 4.2) - game.tackle.bait * 0.28)
+    * (frenzyActive(game) ? 0.5 : 1));
 }
 
 // Strike timing grades: the bite window is 0.9s. Strike early in it (gold
@@ -112,8 +114,10 @@ function hookFish(game, audio) {
   cast.stamina = cast.hookGrade === 'PERFECT' ? 0.72 : cast.hookGrade === 'GOOD' ? 0.9 : 1;
   if (cast.hookGrade === 'PERFECT') {
     game.perfectHooks += 1;
-    addFloater(game, cast.bobber.x, SCENE.waterY - 120, 'PERFECT HOOK!', '#b3540a');
-    spawnSparkles(game, cast.bobber.x, SCENE.waterY - 40, 20);
+    const ignited = addFever(game, 34); // skill is the fastest fever fuel
+    addFloater(game, cast.bobber.x, SCENE.waterY - 120,
+      ignited ? 'FEVER FRENZY!' : 'PERFECT HOOK! +34 FEVER', '#c2185b');
+    spawnSparkles(game, cast.bobber.x, SCENE.waterY - 40, 26, '#ff5d8f');
   }
   cast.distance = Math.max(0.35, Math.min(1, (cast.bobber.x - 320) / 520));
   cast.surging = 0;
@@ -134,8 +138,14 @@ function landFish(game, audio) {
   cast.tension = 0;
   spawnSparkles(game, 430, 300, entry.rarity === 'Legendary' ? 42 : 22,
     entry.rarity === 'Common' ? '#9fd8e8' : '#ffd166');
+  if (entry.frenzy || entry.rarity === 'Legendary' || entry.rarity === 'Epic') {
+    // Confetti burst in three colours for trophy / frenzy landings.
+    for (const color of ['#ff5d8f', '#ffd93c', '#2ee66b']) {
+      spawnSparkles(game, 430, 260, 16, color);
+    }
+  }
   spawnSplash(game, 360, SCENE.waterY, 18);
-  addFloater(game, 430, 210, `+${entry.value} coins in the log${entry.golden ? ' (GOLDEN 2x)' : ''}`, '#0b7a55');
+  addFloater(game, 430, 210, `+${entry.value} coins${entry.golden && entry.frenzy ? ' (3x: GOLDEN x FRENZY)' : entry.frenzy ? ' (FRENZY +50%)' : entry.golden ? ' (GOLDEN 2x)' : ''}`, '#0b7a55');
   if (cast.hookGrade === 'PERFECT') {
     game.coins += 15;
     addFloater(game, 430, 274, 'PERFECT HOOK +15 bonus', '#b3540a');
@@ -152,6 +162,7 @@ function landFish(game, audio) {
 function loseFish(game, audio, reason) {
   const cast = game.cast;
   game.streak = 0; // an escape breaks the combo
+  if (!frenzyActive(game)) game.fever = Math.max(0, game.fever - 25); // and cools fever
   cast.phase = 'escaped';
   cast.resultTimer = 2.4;
   cast.holding = false;
@@ -178,6 +189,16 @@ export function updateGame(game, dt, audio) {
     if (swimmer.x < -0.08) swimmer.x = 1.08;
   }
 
+  // Fever clock: frenzy burns down; an unlit meter slowly cools.
+  if (game.frenzyLeft > 0) {
+    game.frenzyLeft -= dt;
+    if (game.frenzyLeft <= 0) {
+      game.frenzyLeft = 0; game.fever = 35;
+      say(game, 'Frenzy over — the lagoon settles. Perfect Hooks rebuild fever fastest.', 3);
+    }
+  } else if (game.fever > 0 && cast.phase !== 'fight') {
+    game.fever = Math.max(0, game.fever - dt * 0.8);
+  }
   if (!game.dayOver) {
     game.dayTimeLeft -= dt;
     if (game.dayTimeLeft <= 0) {

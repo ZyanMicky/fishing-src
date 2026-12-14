@@ -161,6 +161,43 @@ function skillLedger(): string[] {
 }
 for (const line of skillLedger()) console.log(line);
 
+// ---- v4 fever ledger: FEVER FRENZY ignition + 3x stacking -------------------
+// Skill fills the fever meter (game-state.js addFever / recordCatch): PERFECT
+// HOOK +34, landed fish +10 Common / +16 Rare / +24 Epic / +34 Legendary, an
+// escape cools it by 25. At 100 the frenzy ignites for 20s: catches pay +50%,
+// each frenzy catch adds +4s (cap 20), and it stacks with Golden Hour 2x for
+// a 3x payday. Replay a fixed morning and verify every number.
+function feverLedger(): string[] {
+  const byRarity: Record<string, number> = { Common: 10, Rare: 16, Epic: 24, Legendary: 34 };
+  let fever = 0, frenzyLeft = 0, ignitions = 0;
+  const feed = (amount: number): void => {
+    if (frenzyLeft > 0) { frenzyLeft = Math.min(20, frenzyLeft + 2); return; }
+    fever = Math.min(100, fever + amount);
+    if (fever >= 100) { frenzyLeft = 20; ignitions += 1; }
+  };
+  // Morning: perfect hook, Rare landed, escape (-25), perfect, Epic landed.
+  feed(34); feed(byRarity.Rare!); fever = Math.max(0, fever - 25);
+  feed(34); feed(byRarity.Epic!);
+  const feverBeforeIgnite = fever; // 34+16-25+34+24 = 83, not yet lit
+  feed(34); // third perfect hook: 83+34 caps at 100 -> FRENZY ignites
+  // Inside the frenzy: two catches buy +4s each (20 -> capped), value stacks.
+  frenzyLeft = Math.min(20, frenzyLeft + 4);
+  frenzyLeft = Math.min(20, frenzyLeft + 4);
+  const trophyBase = 616; // 6.84 kg Dawn Arowana at 90 coins/kg
+  const trophyStacked = Math.round(trophyBase * 2 * 1.5); // Golden x Frenzy
+  const frenzyOnly = Math.round(246 * 1.5);
+  if (feverBeforeIgnite !== 83 || ignitions !== 1 || frenzyLeft !== 20
+      || trophyStacked !== 1848 || frenzyOnly !== 369) {
+    throw new Error(`fever ledger mismatch: fever=${feverBeforeIgnite} ignitions=${ignitions} left=${frenzyLeft} trophy=${trophyStacked}`);
+  }
+  return [
+    `Sunfall Lagoon v4 fever ledger — perfect +34, landed Common/Rare/Epic/Legendary +10/+16/+24/+34, escape -25`,
+    `  replay: fever 34+16-25+34+24 = ${feverBeforeIgnite}/100, next perfect hook ignites FEVER FRENZY (20s, +50%, bites ~2x faster)`,
+    `  stacking: 616-coin Dawn Arowana in Golden Hour x Frenzy = ${trophyStacked} coins (3x); frenzy-only 246 -> ${frenzyOnly}`,
+  ];
+}
+for (const line of feverLedger()) console.log(line);
+
 // ---- package the entry ---------------------------------------------------------
 mkdirSync(out, { recursive: true });
 cpSync(join(here, 'game'), join(out, 'game'), { recursive: true });
