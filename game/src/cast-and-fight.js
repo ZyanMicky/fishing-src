@@ -90,12 +90,31 @@ function startWaiting(game) {
   cast.biteTimer = Math.max(0.9, game.rng.range(1.4, 4.2) - game.tackle.bait * 0.28);
 }
 
+// Strike timing grades: the bite window is 0.9s. Strike early in it (gold
+// ring still wide) for a PERFECT HOOK — the fish starts tired and pays a
+// +15 coin bonus when landed. GOOD tires it a little; LATE, not at all.
+export function hookGradeFor(biteWindowLeft) {
+  if (biteWindowLeft >= 0.62) return 'PERFECT';
+  if (biteWindowLeft >= 0.32) return 'GOOD';
+  return 'LATE';
+}
+export const SWEET_LO = 0.35, SWEET_HI = 0.65; // green zone on the tension bar
+export function inSweetSpot(cast) {
+  return cast.holding && cast.tension >= SWEET_LO && cast.tension <= SWEET_HI;
+}
+
 function hookFish(game, audio) {
   const cast = game.cast;
   cast.phase = 'fight';
   cast.holding = false;
   cast.tension = 0.32;
-  cast.stamina = 1;
+  cast.hookGrade = hookGradeFor(cast.biteWindow);
+  cast.stamina = cast.hookGrade === 'PERFECT' ? 0.72 : cast.hookGrade === 'GOOD' ? 0.9 : 1;
+  if (cast.hookGrade === 'PERFECT') {
+    game.perfectHooks += 1;
+    addFloater(game, cast.bobber.x, SCENE.waterY - 120, 'PERFECT HOOK!', '#b3540a');
+    spawnSparkles(game, cast.bobber.x, SCENE.waterY - 40, 20);
+  }
   cast.distance = Math.max(0.35, Math.min(1, (cast.bobber.x - 320) / 520));
   cast.surging = 0;
   cast.surgeCooldown = game.rng.range(1.4, 2.6);
@@ -116,7 +135,12 @@ function landFish(game, audio) {
   spawnSparkles(game, 430, 300, entry.rarity === 'Legendary' ? 42 : 22,
     entry.rarity === 'Common' ? '#9fd8e8' : '#ffd166');
   spawnSplash(game, 360, SCENE.waterY, 18);
-  addFloater(game, 430, 210, `+${entry.value} coins in the log`, '#0b7a55');
+  addFloater(game, 430, 210, `+${entry.value} coins in the log${entry.golden ? ' (GOLDEN 2x)' : ''}`, '#0b7a55');
+  if (cast.hookGrade === 'PERFECT') {
+    game.coins += 15;
+    addFloater(game, 430, 274, 'PERFECT HOOK +15 bonus', '#b3540a');
+  }
+  if (entry.isPB && !entry.isNew) addFloater(game, 430, 176, 'PERSONAL BEST!', '#b3540a');
   if (entry.comboBonus > 0) {
     addFloater(game, 430, 242, `COMBO x${entry.streak}  +${entry.comboBonus} bonus`, '#b3540a');
   }
@@ -258,10 +282,13 @@ function updateFight(game, dt, audio) {
   if (surging) cast.surging -= dt;
 
   if (cast.holding) {
+    // Sweet spot: reeling with tension inside the green zone tires the fish
+    // twice as fast and pulls it in quicker — skill beats mashing hold.
+    const sweet = inSweetSpot(cast);
     const reelSpeed = (0.17 + game.tackle.reel * 0.028) / (0.72 + strength * 0.55);
-    cast.distance -= dt * reelSpeed * (surging ? 0.25 : 1);
+    cast.distance -= dt * reelSpeed * (surging ? 0.25 : 1) * (sweet ? 1.35 : 1);
     cast.tension += dt * (0.30 * strength + (surging ? 0.42 * strength : 0) - game.tackle.reel * 0.022);
-    cast.stamina = Math.max(0, cast.stamina - dt * (0.055 + cast.tension * 0.075));
+    cast.stamina = Math.max(0, cast.stamina - dt * (0.055 + cast.tension * 0.075) * (sweet ? 2.2 : 1));
     cast.reelTickTimer -= dt;
     if (cast.reelTickTimer <= 0) { cast.reelTickTimer = 0.09; if (audio) audio.reelTick(); }
   } else {

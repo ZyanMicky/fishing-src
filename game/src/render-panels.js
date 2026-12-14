@@ -3,10 +3,10 @@
 // the checklist asks for is labelled in plain words: CAUGHT count, CATCH LOG,
 // TACKLE SHOP, the day's worth in coins, TENSION and FISH STAMINA bars.
 
-import { SCENE, depthBandName } from './cast-and-fight.js';
+import { SCENE, depthBandName, inSweetSpot, SWEET_LO, SWEET_HI } from './cast-and-fight.js';
 import { SPECIES, RARITIES } from './species-table.js';
 import { SPOTS, TACKLE } from './spots.js';
-import { collectionCount, unsoldValue, questProgress, DAY_SECONDS } from './game-state.js';
+import { collectionCount, unsoldValue, questProgress, DAY_SECONDS, goldenHour } from './game-state.js';
 import { drawFish } from './render-lagoon.js';
 
 const INK = '#173a45';
@@ -49,11 +49,15 @@ function coinIcon(ctx, x, y, r = 9) {
   ctx.font = prevFont;
 }
 
-function bar(ctx, x, y, w, h, frac, fill, label, labelColor = '#ffffff') {
+function bar(ctx, x, y, w, h, frac, fill, label, labelColor = '#ffffff', zone = null) {
   ctx.fillStyle = 'rgba(10,45,55,0.72)';
   rr(ctx, x - 4, y - 4, w + 8, h + 26, 9); ctx.fill();
   ctx.fillStyle = 'rgba(255,255,255,0.28)';
   rr(ctx, x, y, w, h, h / 2); ctx.fill();
+  if (zone) { // sweet-spot band painted under the fill, labelled in the label
+    ctx.fillStyle = 'rgba(63,220,140,0.85)';
+    ctx.fillRect(x + w * zone[0], y + 1, w * (zone[1] - zone[0]), h - 2);
+  }
   ctx.fillStyle = fill;
   if (frac > 0.01) { rr(ctx, x, y, Math.max(h, w * Math.min(1, frac)), h, h / 2); ctx.fill(); }
   ctx.fillStyle = labelColor;
@@ -71,8 +75,11 @@ function drawHud(ctx, game, buttons) {
   ctx.textAlign = 'left';
   ctx.fillText('SUNFALL LAGOON', 16, 37);
   ctx.fillStyle = 'rgba(255,255,255,0.85)';
-  ctx.font = '700 12.5px system-ui, sans-serif';
-  ctx.fillText('cast · fight · log', 252, 36);
+  ctx.font = '700 12px system-ui, sans-serif';
+  ctx.fillText('12 species · 4 spots · tackle shop · combo · golden hour', 16, 51);
+  if (goldenHour(game)) {
+    pill(ctx, 458, 6, '★ GOLDEN 2x', '#ffb703', '#6b4500', 12.5);
+  }
 
   // Day clock.
   const frac = Math.max(0, game.dayTimeLeft / DAY_SECONDS);
@@ -183,13 +190,21 @@ function drawSceneOverlays(ctx, game, buttons) {
     if (game.streak >= 2) {
       pill(ctx, 302 + bw + 9, 106, `COMBO x${game.streak}`, '#ffb703', '#6b4500', 15.5);
     }
-    const tensionColor = cast.tension > 0.78 ? '#ff3b30' : cast.tension > 0.55 ? '#ff9500' : '#ffd166';
+    const sweet = inSweetSpot(cast);
+    const tensionColor = cast.tension > 0.78 ? '#ff3b30' : sweet ? '#2ee66b' : cast.tension > 0.55 ? '#ff9500' : '#ffd166';
     bar(ctx, 330, 162, 300, 17, cast.tension, tensionColor,
-      cast.tension > 0.78 ? 'LINE TENSION — EASE OFF!' : 'LINE TENSION');
+      cast.tension > 0.78 ? 'LINE TENSION — EASE OFF!'
+        : sweet ? 'LINE TENSION — SWEET SPOT 2x!'
+        : 'LINE TENSION — green = SWEET SPOT',
+      '#ffffff', [SWEET_LO, SWEET_HI]);
     bar(ctx, 330, 206, 300, 15, cast.stamina, '#3fbf7f',
       cast.stamina <= 0.02 ? 'FISH STAMINA — IT IS TIRED!' : 'FISH STAMINA');
-    pill(ctx, 648, 160, cast.holding ? 'REELING…' : 'HOLD TO REEL', 'rgba(8,52,64,0.85)', '#fff', 13);
+    pill(ctx, 648, 160, sweet ? 'SWEET SPOT x2!' : cast.holding ? 'REELING…' : 'HOLD TO REEL',
+      sweet ? '#2e9e6b' : 'rgba(8,52,64,0.85)', '#fff', 13);
     if (cast.surging > 0) pill(ctx, 648, 200, 'SURGE!', '#8b3fd9', '#fff', 14);
+    if (cast.hookGrade === 'PERFECT') {
+      pill(ctx, 330, 246, '★ PERFECT HOOK — fish started tired (+15 bonus)', '#ffb703', '#6b4500', 12.5);
+    }
   }
 
   if (cast.phase === 'waiting') {
@@ -199,6 +214,18 @@ function drawSceneOverlays(ctx, game, buttons) {
     }
   }
   if (cast.phase === 'bite' && cast.bobber) {
+    // Shrinking strike ring: gold while a PERFECT HOOK is still on offer
+    // (first ~0.28s), white after. Strike before it closes on the bobber.
+    const fracLeft = Math.max(0, Math.min(1, cast.biteWindow / 0.9));
+    const ringR = 26 + fracLeft * 74;
+    ctx.strokeStyle = cast.biteWindow >= 0.62 ? '#ffb703' : 'rgba(255,255,255,0.9)';
+    ctx.lineWidth = cast.biteWindow >= 0.62 ? 6 : 4;
+    ctx.beginPath();
+    ctx.ellipse(cast.bobber.x, SCENE.waterY + 8, ringR, ringR * 0.34, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    if (cast.biteWindow >= 0.62) {
+      pill(ctx, cast.bobber.x - 86, SCENE.waterY + 44, '★ PERFECT HOOK ZONE', '#ffb703', '#6b4500', 13);
+    }
     const pulse = 1 + Math.sin(game.time * 18) * 0.12;
     ctx.save();
     ctx.translate(cast.bobber.x, SCENE.waterY - 74);
@@ -254,7 +281,7 @@ function drawCatchCard(ctx, game) {
   const entry = game.cast.lastCatch;
   const species = SPECIES.find((s) => s.id === entry.speciesId);
   const rarity = RARITIES[entry.rarity];
-  const x = 238, y = 122, w = 404, h = 266;
+  const x = 238, y = 122, w = 404, h = 282;
   ctx.fillStyle = 'rgba(8,52,64,0.35)';
   rr(ctx, x + 6, y + 8, w, h, 20); ctx.fill();
   ctx.fillStyle = '#fffdf6';
@@ -268,6 +295,8 @@ function drawCatchCard(ctx, game) {
   ctx.fillStyle = tank;
   rr(ctx, x + 18, y + 56, w - 36, 112, 14); ctx.fill();
   drawFish(ctx, species, x + w / 2, y + 112, 158 + entry.sizeRoll * 44, 1, { time: game.time, phase: 0.6 });
+  if (entry.isPB) pill(ctx, x + w - 172, y + 64, '★ PERSONAL BEST', '#ffb703', '#6b4500', 12.5);
+  if (entry.golden) pill(ctx, x + 26, y + 64, '★ GOLDEN HOUR 2x', '#ffb703', '#6b4500', 12.5);
   ctx.fillStyle = INK; ctx.textAlign = 'center';
   ctx.font = '900 30px system-ui, sans-serif';
   ctx.fillText(entry.name, x + w / 2, y + 206);
@@ -279,9 +308,15 @@ function drawCatchCard(ctx, game) {
     ctx.font = '800 13px system-ui, sans-serif';
     pill(ctx, x + w / 2 - (ctx.measureText(comboText).width + 24) / 2, y + h + 2, comboText, '#ffb703', '#6b4500', 13);
   }
-  ctx.font = 'italic 600 13.5px system-ui, sans-serif';
-  ctx.fillStyle = '#5b7a8c';
-  ctx.fillText(species.blurb, x + w / 2, y + 256);
+  // Blurb shrinks to fit the card — never clipped at the edges.
+  let blurbSize = 13.5;
+  ctx.font = `italic 600 ${blurbSize}px system-ui, sans-serif`;
+  while (ctx.measureText(species.blurb).width > w - 44 && blurbSize > 10) {
+    blurbSize -= 0.5;
+    ctx.font = `italic 600 ${blurbSize}px system-ui, sans-serif`;
+  }
+  ctx.fillStyle = '#33566b';
+  ctx.fillText(species.blurb, x + w / 2, y + 258);
   ctx.textAlign = 'left';
 }
 
@@ -338,13 +373,13 @@ function drawHelpCard(ctx, game, buttons) {
     ['AIM', 'Mouse or ← → chooses where the cast lands.'],
     ['CAST', 'Hold SPACE / mouse: power climbs. Release to throw.'],
     ['DEPTH', 'Soft cast = surface, medium = mid-water, full = deep.'],
-    ['BITE', 'Wait for the red ! — strike at once. Early = scared off.'],
-    ['FIGHT', 'Hold to reel. Tension rises; full bar snaps the line.'],
+    ['BITE', 'Wait for the red ! — strike in the gold ring: PERFECT HOOK.'],
+    ['FIGHT', 'Hold to reel in the green SWEET SPOT: stamina drains 2x.'],
     ['SURGE', 'When the fish lunges, let go until it calms down.'],
     ['LOG', 'Every catch is counted in the CATCH LOG panel.'],
     ['COMBO', 'Land fish in a row: from x3, +5 coins per extra link (max +25).'],
     ['SHOP', 'Sell fish, upgrade Rod / Reel / Lure / Bait, buy spots.'],
-    ['DAY', '3 minutes a day. Finish the quest for bonus coins.'],
+    ['DAY', '3 minutes a day. Final 45s = GOLDEN HOUR, catches 2x.'],
     ['KEYS', '1-4 spots · M mute · P pause · H help'],
   ];
   lines.forEach(([key, text], i) => {

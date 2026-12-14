@@ -2,7 +2,7 @@
 // the fixed-step loop, panel button dispatch, screenshot presets and the
 // window.__lagoon debug API used by the automated playtest.
 
-import { createGame, applyShotPreset, sellAll, buyTackle, unlockOrTravel, nextDay, collectionCount, unsoldValue, questProgress, say } from './game-state.js';
+import { createGame, applyShotPreset, sellAll, buyTackle, unlockOrTravel, nextDay, collectionCount, unsoldValue, questProgress, say, goldenHour } from './game-state.js';
 import { updateGame, pressAction, releaseAction, SCENE } from './cast-and-fight.js';
 import { renderScene } from './render-lagoon.js';
 import { renderOverlays } from './render-panels.js';
@@ -141,6 +141,9 @@ function snapshot() {
     caughtToday: game.caughtToday,
     streak: game.streak,
     bestStreak: game.bestStreak,
+    perfectHooks: game.perfectHooks,
+    hookGrade: game.cast.hookGrade,
+    goldenHour: goldenHour(game),
     comboBonusToday: game.comboBonusToday,
     valueToday: game.valueToday,
     unsoldValue: unsoldValue(game),

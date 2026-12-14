@@ -8,6 +8,10 @@ import { SPOTS, TACKLE, QUESTS } from './spots.js';
 import { createSeededRandom } from './seeded-random.js';
 
 export const DAY_SECONDS = 180; // one lagoon day = 3 minutes of fishing
+export const GOLDEN_SECONDS = 45; // final 45s: Golden Hour, catches worth 2x
+export function goldenHour(game) {
+  return !game.dayOver && game.dayTimeLeft > 0 && game.dayTimeLeft <= GOLDEN_SECONDS;
+}
 
 export function createGame(seed) {
   const rng = createSeededRandom(seed);
@@ -24,6 +28,7 @@ export function createGame(seed) {
     caughtToday: 0,
     streak: 0,                          // consecutive landed fish (combo)
     bestStreak: 0,
+    perfectHooks: 0,                    // strikes landed in the gold ring
     comboBonusToday: 0,
     valueToday: 0,                      // coins the day was worth (unsold + sold)
     soldToday: 0,
@@ -59,6 +64,7 @@ export function freshCast() {
     approach: 0,          // 0..1 fish closing on the bobber
     biteTimer: 0,
     biteWindow: 0,
+    hookGrade: null,      // 'PERFECT' | 'GOOD' | 'LATE' — strike timing grade
     tension: 0,           // 0..1, full = line snaps
     stamina: 1,           // fish stamina 0..1
     distance: 1,          // 1 = far out, 0 = at the pier = landed
@@ -111,10 +117,14 @@ export function recordCatch(game, fish, audio) {
   game.bestStreak = Math.max(game.bestStreak, game.streak);
   const comboBonus = game.streak >= 3 ? Math.min(25, (game.streak - 2) * 5) : 0;
   if (comboBonus > 0) { game.coins += comboBonus; game.comboBonusToday += comboBonus; }
-  const entry = { ...fish, sold: false, isNew, day: game.day, streak: game.streak, comboBonus };
+  // Golden Hour: a fish landed in the day's final 45 seconds is worth double.
+  const golden = goldenHour(game);
+  const value = golden ? fish.value * 2 : fish.value;
+  const isPB = fish.kg > prev.bestKg; // heaviest of its species so far
+  const entry = { ...fish, value, golden, isPB, sold: false, isNew, day: game.day, streak: game.streak, comboBonus };
   game.log.unshift(entry);
   game.caughtToday += 1;
-  game.valueToday += fish.value;
+  game.valueToday += value;
   game.bestTodayKg = Math.max(game.bestTodayKg, fish.kg);
   if (isNew) game.newSpeciesToday.push(fish.name);
   if (!game.questDone && questProgress(game) >= game.quest.target) {
@@ -242,20 +252,25 @@ export function applyShotPreset(game, shot) {
     const species = speciesById('dawn-arowana');
     cast.phase = 'fight';
     cast.fish = { speciesId: species.id, name: species.name, rarity: species.rarity, kg: 5.62, value: 506, fight: 1.3, sizeRoll: 0.72 };
-    cast.distance = 0.52; cast.tension = 0.68; cast.stamina = 0.44;
+    cast.distance = 0.52; cast.tension = 0.52; cast.stamina = 0.44;
     cast.surging = 0.8; cast.leap = 0.92; cast.holding = true;
+    cast.hookGrade = 'PERFECT';
+    game.perfectHooks = 2;
+    game.dayTimeLeft = 41; // Golden Hour: this legendary lands for double
     cast.bobber = { x: 658, y: 318, landed: true, depthBand: 0 };
     cast.fishPos = { x: 658, y: 274 };
-    say(game, 'FISH ON! Ease off when tension spikes — a full bar snaps the line!', 999);
+    say(game, 'GOLDEN HOUR 2x! Keep tension in the green SWEET SPOT to tire it twice as fast!', 999);
   } else if (shot === 'cast') {
-    cast.phase = 'waiting';
+    // The bite moment: gold ring shrinking onto the bobber, strike window open.
+    cast.phase = 'bite';
+    cast.biteWindow = 0.72;
     cast.aim = 0.72; cast.power = 0.74;
-    cast.bobber = { x: 664, y: 336, landed: true, depthBand: 1 };
+    cast.bobber = { x: 664, y: 348, landed: true, depthBand: 1 };
     const species = speciesById('reef-darter');
     cast.fish = { speciesId: species.id, name: species.name, rarity: species.rarity, kg: 1.81, value: 51, fight: 0.7, sizeRoll: 0.55 };
-    cast.approach = 0.78;
-    cast.fishPos = { x: 596, y: 428 };
-    say(game, 'Something is circling the bobber… wait for the ! then strike!', 999);
+    cast.approach = 1;
+    cast.fishPos = { x: 630, y: 428 };
+    say(game, 'BITE! Strike while the ring is gold for a PERFECT HOOK — the fish starts tired!', 999);
   } else if (shot === 'catch') {
     const species = speciesById('coral-grouper');
     const entry = recordCatch(game, {
